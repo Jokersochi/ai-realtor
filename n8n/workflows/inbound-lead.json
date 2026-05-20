@@ -1,0 +1,107 @@
+{
+  "name": "AI Realtor v1 - inbound lead",
+  "nodes": [
+    {
+      "id": "webhook",
+      "name": "Inbound provider webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "parameters": {
+        "path": "ai-realtor/inbound-lead",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "normalize",
+      "name": "Normalize inbound payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [260, 0],
+      "parameters": {
+        "jsCode": "const body = $json.body ?? $json; const from = body.from ?? body.sender ?? body.contact ?? {}; const messageText = body.message?.text ?? body.text ?? body.message_text ?? body.message ?? body.body ?? body.content; if (!messageText || typeof messageText !== 'string') { throw new Error('Inbound payload has no message text'); } const fullName = [from.first_name, from.last_name].filter(Boolean).join(' '); const channel = body.channel ?? body.source ?? (body.update_id ? 'telegram' : 'webhook'); const externalId = body.external_id ?? body.externalId ?? from.id ?? body.chat_id ?? body.chat?.id ?? body.sender_id ?? null; const externalMessageId = body.external_message_id ?? body.message_id ?? body.message?.message_id ?? body.id ?? null; const payload = { property_id: body.property_id ?? $vars.AI_REALTOR_PROPERTY_ID, external_id: externalId === null || externalId === undefined ? null : String(externalId), source: String(body.source ?? channel), name: body.name ?? from.name ?? (fullName || null), phone: body.phone ?? body.contact?.phone_number ?? null, channel: String(channel), message: messageText, external_message_id: externalMessageId === null || externalMessageId === undefined ? null : String(externalMessageId) }; return [{ json: payload }];"
+      }
+    },
+    {
+      "id": "postInbound",
+      "name": "POST /api/leads/inbound",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [560, 0],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "={{($vars.AI_REALTOR_APP_URL || 'https://TODO_APP_BASE_URL') + '/api/leads/inbound'}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TODO_N8N_HTTP_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "AI Realtor API Secret"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "HTTP Header Auth credential must send header x-ai-realtor-secret."
+    },
+    {
+      "id": "respond",
+      "name": "Respond with app result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [840, 0],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json}}",
+        "options": {
+          "responseCode": 201
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Inbound provider webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize inbound payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize inbound payload": {
+      "main": [
+        [
+          {
+            "node": "POST /api/leads/inbound",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /api/leads/inbound": {
+      "main": [
+        [
+          {
+            "node": "Respond with app result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  }
+}

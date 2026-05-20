@@ -1,0 +1,40 @@
+{
+  "name": "obsidian",
+  "version": "0.1.0",
+  "description": "Launch Obsidian Desktop and work with local Markdown vaults.",
+  "author": {
+    "name": "Local"
+  },
+  "homepage": "https://obsidian.md/",
+  "license": "MIT",
+  "keywords": [
+    "obsidian",
+    "notes",
+    "markdown",
+    "vault"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Obsidian",
+    "shortDescription": "Open Obsidian and work with local vault notes",
+    "longDescription": "Launches the local Obsidian desktop app from C:\\Program Files\\Obsidian\\Obsidian.exe and guides safe work with local Markdown vaults.",
+    "developerName": "Local",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "websiteURL": "https://obsidian.md/",
+    "privacyPolicyURL": "https://obsidian.md/privacy",
+    "termsOfServiceURL": "https://obsidian.md/terms",
+    "defaultPrompt": [
+      "Open Obsidian.",
+      "Create an Obsidian note in my vault.",
+      "Summarize notes from an Obsidian vault."
+    ],
+    "brandColor": "#7C3AED",
+    "composerIcon": "./assets/obsidian.svg",
+    "logo": "./assets/obsidian.svg",
+    "screenshots": []
+  }
+}

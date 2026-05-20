@@ -1,0 +1,98 @@
+{
+  "name": "AI Realtor v1 - daily report",
+  "nodes": [
+    {
+      "id": "cron",
+      "name": "Cron daily 20:00",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {
+              "hour": 20,
+              "minute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dashboard",
+      "name": "GET /api/dashboard",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [280, 0],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "={{($vars.AI_REALTOR_APP_URL || 'https://TODO_APP_BASE_URL') + '/api/dashboard'}}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TODO_N8N_HTTP_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "AI Realtor API Secret"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "HTTP Header Auth credential must send header x-ai-realtor-secret."
+    },
+    {
+      "id": "summary",
+      "name": "POST /api/owner/daily-summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [560, 0],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "={{($vars.AI_REALTOR_APP_URL || 'https://TODO_APP_BASE_URL') + '/api/owner/daily-summary'}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { metrics_snapshot: $json.metrics ?? null } }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TODO_N8N_HTTP_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "AI Realtor API Secret"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "HTTP Header Auth credential must send header x-ai-realtor-secret."
+    }
+  ],
+  "connections": {
+    "Cron daily 20:00": {
+      "main": [
+        [
+          {
+            "node": "GET /api/dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /api/dashboard": {
+      "main": [
+        [
+          {
+            "node": "POST /api/owner/daily-summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  }
+}

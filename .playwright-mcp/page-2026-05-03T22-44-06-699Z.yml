@@ -1,0 +1,17 @@
+- generic [ref=e2]:
+  - complementary [ref=e3]:
+    - generic [ref=e4]:
+      - generic [ref=e5]: AI Realtor
+      - generic [ref=e6]: Денежная v1 · 1 объект
+    - navigation [ref=e7]:
+      - link "Dashboard" [ref=e8] [cursor=pointer]:
+        - /url: /dashboard
+      - link "Объекты" [ref=e9] [cursor=pointer]:
+        - /url: /properties
+      - link "Лиды" [ref=e10] [cursor=pointer]:
+        - /url: /leads
+      - link "Показы" [ref=e11] [cursor=pointer]:
+        - /url: /viewings
+      - link "Настройки" [ref=e12] [cursor=pointer]:
+        - /url: /settings
+  - main [ref=e13]

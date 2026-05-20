@@ -1,0 +1,156 @@
+{
+  "name": "AI Realtor v1 - post viewing",
+  "nodes": [
+    {
+      "id": "cron",
+      "name": "Cron every 15 minutes",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 15,
+              "unit": "minutes"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "getViewings",
+      "name": "GET /api/viewings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [280, 0],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "={{($vars.AI_REALTOR_APP_URL || 'https://TODO_APP_BASE_URL') + '/api/viewings?property_id=' + encodeURIComponent($vars.AI_REALTOR_PROPERTY_ID)}}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TODO_N8N_HTTP_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "AI Realtor API Secret"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "HTTP Header Auth credential must send header x-ai-realtor-secret."
+    },
+    {
+      "id": "buildActions",
+      "name": "Build post-viewing actions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [560, 0],
+      "parameters": {
+        "jsCode": "const staticData = $getWorkflowStaticData('global'); staticData.postViewingActions ??= {}; const now = Date.now(); const actions = []; const viewings = $json.viewings ?? []; for (const viewing of viewings) { const endsAt = Date.parse(viewing.ends_at ?? viewing.scheduled_at); if (!Number.isFinite(endsAt) || endsAt > now) { continue; } if (!['confirmed', 'awaiting_confirmation'].includes(viewing.status)) { continue; } const noShow = viewing.status !== 'confirmed'; const key = viewing.id + ':' + (noShow ? 'no_show' : 'completed'); if (staticData.postViewingActions[key]) { continue; } staticData.postViewingActions[key] = new Date().toISOString(); actions.push({ viewing_id: viewing.id, lead_id: viewing.lead_id, no_show: noShow }); } return actions.map((action) => ({ json: action }));"
+      }
+    },
+    {
+      "id": "markViewing",
+      "name": "PATCH /api/viewings/{id}/complete",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [840, 0],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "PATCH",
+        "url": "={{($vars.AI_REALTOR_APP_URL || 'https://TODO_APP_BASE_URL') + '/api/viewings/' + encodeURIComponent($json.viewing_id) + '/complete'}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { no_show: $json.no_show } }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TODO_N8N_HTTP_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "AI Realtor API Secret"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "HTTP Header Auth credential must send header x-ai-realtor-secret."
+    },
+    {
+      "id": "generateFollowUp",
+      "name": "POST /api/ai/reply follow-up",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1120, 0],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "={{($vars.AI_REALTOR_APP_URL || 'https://TODO_APP_BASE_URL') + '/api/ai/reply'}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { lead_id: $json.viewing.lead_id, message: $json.viewing.status === 'no_show' ? 'Клиент не пришел на показ. Подготовь короткий корректный follow-up и предложи новый слот только при интересе.' : 'Показ завершен. Подготовь короткий follow-up: поблагодари, спроси впечатления и следующий шаг.', has_phone: true } }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TODO_N8N_HTTP_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "AI Realtor API Secret"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "HTTP Header Auth credential must send header x-ai-realtor-secret."
+    }
+  ],
+  "connections": {
+    "Cron every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "GET /api/viewings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /api/viewings": {
+      "main": [
+        [
+          {
+            "node": "Build post-viewing actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build post-viewing actions": {
+      "main": [
+        [
+          {
+            "node": "PATCH /api/viewings/{id}/complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PATCH /api/viewings/{id}/complete": {
+      "main": [
+        [
+          {
+            "node": "POST /api/ai/reply follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  }
+}

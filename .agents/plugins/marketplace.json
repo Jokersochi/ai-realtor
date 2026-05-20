@@ -1,0 +1,20 @@
+{
+  "name": "ai-realtor-local",
+  "interface": {
+    "displayName": "AI Realtor Local Plugins"
+  },
+  "plugins": [
+    {
+      "name": "obsidian",
+      "source": {
+        "source": "local",
+        "path": "./plugins/obsidian"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Obsidian">
+  <defs>
+    <linearGradient id="g" x1="18" y1="14" x2="108" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#A78BFA"/>
+      <stop offset="0.5" stop-color="#7C3AED"/>
+      <stop offset="1" stop-color="#312E81"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="#111827"/>
+  <path d="M62 13 24 47l13 53 31 16 36-33 3-45L62 13Z" fill="url(#g)"/>
+  <path d="M62 13 52 53l16 63 36-33-42-70Z" fill="#6D28D9" opacity=".72"/>
+  <path d="m24 47 28 6 10-40-38 34Z" fill="#C4B5FD" opacity=".7"/>
+  <path d="m37 100 31 16-16-63-28-6 13 53Z" fill="#8B5CF6" opacity=".82"/>
+  <path d="m52 53 52 30 3-45-45-25-10 40Z" fill="#4C1D95" opacity=".66"/>
+  <path d="M52 53 37 100l31 16 36-33-52-30Z" fill="none" stroke="#DDD6FE" stroke-width="3" stroke-linejoin="round" opacity=".72"/>
+</svg>

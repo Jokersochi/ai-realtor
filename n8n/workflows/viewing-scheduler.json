@@ -1,0 +1,349 @@
+{
+  "name": "AI Realtor v1 - viewing scheduler",
+  "nodes": [
+    {
+      "id": "webhook",
+      "name": "Viewing request webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "parameters": {
+        "path": "ai-realtor/viewing-scheduler",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "normalize",
+      "name": "Normalize scheduling request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [260, 0],
+      "parameters": {
+        "jsCode": "const body = $json.body ?? $json; const leadId = body.lead_id ?? body.leadId; if (!leadId) { throw new Error('lead_id is required'); } const selectedSlot = body.scheduled_at ?? body.selected_slot ?? body.slot ?? ''; return [{ json: { lead_id: String(leadId), property_id: body.property_id ?? $vars.AI_REALTOR_PROPERTY_ID, selected_slot: selectedSlot ? String(selectedSlot) : '', ends_at: body.ends_at ? String(body.ends_at) : '', request_message: body.message ?? 'Клиент запросил показ объекта.' } }];"
+      }
+    },
+    {
+      "id": "getLeads",
+      "name": "GET /api/leads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [540, 0],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "={{($vars.AI_REALTOR_APP_URL || 'https://TODO_APP_BASE_URL') + '/api/leads'}}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TODO_N8N_HTTP_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "AI Realtor API Secret"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "HTTP Header Auth credential must send header x-ai-realtor-secret."
+    },
+    {
+      "id": "selectLead",
+      "name": "Select requested lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [820, 0],
+      "parameters": {
+        "jsCode": "const input = $node['Normalize scheduling request'].json; const leads = $json.leads ?? []; const lead = leads.find((item) => item.id === input.lead_id); if (!lead) { throw new Error('Lead not found: ' + input.lead_id); } return [{ json: { ...input, lead, property_id: lead.property_id ?? input.property_id, has_phone: Boolean(lead.phone) } }];"
+      }
+    },
+    {
+      "id": "hasPhone",
+      "name": "Lead has phone",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1080, 0],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{Boolean($json.lead.phone)}}",
+              "operation": "isTrue"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "askPhone",
+      "name": "POST /api/ai/reply request phone",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1360, 180],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "={{($vars.AI_REALTOR_APP_URL || 'https://TODO_APP_BASE_URL') + '/api/ai/reply'}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { lead_id: $json.lead.id, message: 'Клиент хочет назначить показ, но телефона нет. Коротко попроси телефон для подтверждения показа.', has_phone: false } }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TODO_N8N_HTTP_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "AI Realtor API Secret"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "HTTP Header Auth credential must send header x-ai-realtor-secret."
+    },
+    {
+      "id": "respondPhone",
+      "name": "Respond phone required",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1640, 180],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json}}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "slotProvided",
+      "name": "Slot provided",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1360, -80],
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.selected_slot}}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "getSlots",
+      "name": "GET /api/viewings suggest slots",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1640, 40],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "={{($vars.AI_REALTOR_APP_URL || 'https://TODO_APP_BASE_URL') + '/api/viewings?property_id=' + encodeURIComponent($json.property_id) + '&suggest=1'}}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TODO_N8N_HTTP_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "AI Realtor API Secret"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "HTTP Header Auth credential must send header x-ai-realtor-secret."
+    },
+    {
+      "id": "respondSlots",
+      "name": "Respond suggested slots",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1920, 40],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json}}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "buildCreate",
+      "name": "Build create viewing payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1640, -180],
+      "parameters": {
+        "jsCode": "const payload = { lead_id: $json.lead.id, scheduled_at: $json.selected_slot }; if ($json.ends_at) { payload.ends_at = $json.ends_at; } return [{ json: payload }];"
+      }
+    },
+    {
+      "id": "createViewing",
+      "name": "POST /api/viewings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1920, -180],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "={{($vars.AI_REALTOR_APP_URL || 'https://TODO_APP_BASE_URL') + '/api/viewings'}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TODO_N8N_HTTP_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "AI Realtor API Secret"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "HTTP Header Auth credential must send header x-ai-realtor-secret."
+    },
+    {
+      "id": "respondCreated",
+      "name": "Respond viewing created",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [2200, -180],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json}}",
+        "options": {
+          "responseCode": 201
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Viewing request webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize scheduling request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize scheduling request": {
+      "main": [
+        [
+          {
+            "node": "GET /api/leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /api/leads": {
+      "main": [
+        [
+          {
+            "node": "Select requested lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select requested lead": {
+      "main": [
+        [
+          {
+            "node": "Lead has phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead has phone": {
+      "main": [
+        [
+          {
+            "node": "Slot provided",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "POST /api/ai/reply request phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /api/ai/reply request phone": {
+      "main": [
+        [
+          {
+            "node": "Respond phone required",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slot provided": {
+      "main": [
+        [
+          {
+            "node": "Build create viewing payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "GET /api/viewings suggest slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /api/viewings suggest slots": {
+      "main": [
+        [
+          {
+            "node": "Respond suggested slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build create viewing payload": {
+      "main": [
+        [
+          {
+            "node": "POST /api/viewings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /api/viewings": {
+      "main": [
+        [
+          {
+            "node": "Respond viewing created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  }
+}
