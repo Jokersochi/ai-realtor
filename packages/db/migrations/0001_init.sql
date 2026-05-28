@@ -54,7 +54,7 @@ end $$;
 
 create table if not exists public.properties (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid nullable,
+  owner_id uuid NULL,
   title text not null,
   address text not null,
   price_listing numeric not null,
@@ -69,18 +69,18 @@ create table if not exists public.properties (
 create table if not exists public.leads (
   id uuid primary key default gen_random_uuid(),
   property_id uuid not null references public.properties(id) on delete cascade,
-  external_id text nullable,
+  external_id text NULL,
   source text not null,
-  name text nullable,
-  phone text nullable,
+  name text NULL,
+  phone text NULL,
   channel text not null,
-  first_message text nullable,
+  first_message text NULL,
   temperature public.lead_temperature not null default 'cold',
   status public.lead_status not null default 'new',
   escalated_to_owner boolean not null default false,
   no_show_count int not null default 0,
   manual_confirmation_required boolean not null default false,
-  last_message_at timestamptz nullable,
+  last_message_at timestamptz NULL,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -88,7 +88,7 @@ create table if not exists public.leads (
 create table if not exists public.lead_messages (
   id uuid primary key default gen_random_uuid(),
   lead_id uuid not null references public.leads(id) on delete cascade,
-  external_message_id text nullable,
+  external_message_id text NULL,
   direction public.message_direction not null,
   channel text not null,
   message_text text not null,
@@ -106,11 +106,11 @@ create table if not exists public.viewings (
   status public.viewing_status not null default 'requested',
   confirmation_status text not null default 'pending',
   no_show_flag boolean not null default false,
-  confirmed_at timestamptz nullable,
-  cancelled_at timestamptz nullable,
-  completed_at timestamptz nullable,
-  reminder_2h_sent_at timestamptz nullable,
-  reminder_30m_sent_at timestamptz nullable,
+  confirmed_at timestamptz NULL,
+  cancelled_at timestamptz NULL,
+  completed_at timestamptz NULL,
+  reminder_2h_sent_at timestamptz NULL,
+  reminder_30m_sent_at timestamptz NULL,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint viewings_ends_after_start check (ends_at > scheduled_at)

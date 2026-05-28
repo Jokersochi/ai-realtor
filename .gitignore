@@ -6,3 +6,5 @@ dist
 .env.local
 .pw-state
 *.log
+
+.vercel
