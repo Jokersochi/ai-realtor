@@ -15,6 +15,16 @@ type ClassificationAdapterResult = {
   not_configured: boolean;
   model?: string;
   fallback_reason?: string;
+  token_usage?: Record<string, unknown>;
+};
+
+type ReplyAdapterResult = {
+  reply: string;
+  provider: "openai" | "rules";
+  not_configured: boolean;
+  model?: string;
+  fallback_reason?: string;
+  token_usage?: Record<string, unknown>;
 };
 
 export async function classifyLeadWithAdapter(input: {
@@ -72,14 +82,15 @@ export async function classifyLeadWithAdapter(input: {
       return { classification: fallback, provider: "rules", not_configured: false, model, fallback_reason: `openai_http_${response.status}` };
     }
 
-    const data = (await response.json()) as { output_text?: string; output?: unknown };
-    const parsedJson = parseStrictJson(data.output_text);
+    const data = (await response.json()) as { output_text?: string; output?: Array<{ content?: Array<{ text?: string }> }>; usage?: Record<string, unknown> };
+    const replyText = data.output_text ?? data.output?.[0]?.content?.[0]?.text ?? "";
+    const parsedJson = parseStrictJson(replyText);
     const parsed = aiClassificationResultSchema.safeParse(parsedJson);
     if (!parsed.success) {
       return { classification: fallback, provider: "rules", not_configured: false, model, fallback_reason: "openai_invalid_json" };
     }
 
-    return { classification: parsed.data, provider: "openai", not_configured: false, model };
+    return { classification: parsed.data, provider: "openai", not_configured: false, model, token_usage: data.usage };
   } catch (error) {
     return {
       classification: fallback,
@@ -96,7 +107,7 @@ export async function generateReplyWithAdapter(input: {
   hasPhone: boolean;
   property: Pick<Property, "title" | "price_listing" | "price_floor" | "passport_json">;
   slots?: { scheduled_at: string; ends_at: string }[];
-}): Promise<{ reply: string; provider: "openai" | "rules"; not_configured: boolean; model?: string; fallback_reason?: string }> {
+}): Promise<ReplyAdapterResult> {
   const fallback = buildRuleReply(input);
   const apiKey = process.env.OPENAI_API_KEY;
   const model = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
@@ -142,10 +153,10 @@ export async function generateReplyWithAdapter(input: {
       return { reply: fallback, provider: "rules", not_configured: false, model, fallback_reason: `openai_http_${response.status}` };
     }
 
-    const data = (await response.json()) as { output_text?: string };
-    const reply = (data.output_text ?? "").trim();
+    const data = (await response.json()) as { output_text?: string; output?: Array<{ content?: Array<{ text?: string }> }>; usage?: Record<string, unknown> };
+    const reply = (data.output_text ?? data.output?.[0]?.content?.[0]?.text ?? "").trim();
     assertNoPriceBelowFloor(reply, input.property.price_floor);
-    return { reply: reply || fallback, provider: "openai", not_configured: false, model };
+    return { reply: reply || fallback, provider: "openai", not_configured: false, model, token_usage: data.usage };
   } catch (error) {
     return {
       reply: fallback,
@@ -190,7 +201,11 @@ function buildRuleReply(input: {
 function parseStrictJson(text: string | undefined): unknown {
   if (!text) return {};
   const trimmed = text.trim();
-  return JSON.parse(trimmed);
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return {};
+  }
 }
 
 async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 12_000) {
