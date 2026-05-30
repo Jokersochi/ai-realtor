@@ -1,4 +1,7 @@
 import { MetricCard } from "@/components/MetricCard";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Dashboard" };
 import { OnboardingChecklist, type OnboardingHealth } from "@/components/OnboardingChecklist";
 import { RecommendationsPanel } from "@/components/RecommendationsPanel";
 import { ErrorState } from "@/components/ErrorState";

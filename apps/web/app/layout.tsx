@@ -3,8 +3,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "AI Realtor",
+  title: { template: "AI Realtor · %s", default: "AI Realtor" },
   description: "MVP для обработки лидов и записи на показы",
+  openGraph: {
+    title: "AI Realtor",
+    description: "MVP для обработки лидов и записи на показы",
+    locale: "ru_RU",
+    siteName: "AI Realtor",
+  },
 };
 
 const NAV_ITEMS = [
