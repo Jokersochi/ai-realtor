@@ -100,21 +100,23 @@ export async function POST(req: NextRequest) {
     lead = data;
   }
 
-  await completeAiGeneration(sb, {
-    id: classificationGenerationId,
-    leadId: lead.id,
-    propertyId,
-    ownerId: property.owner_id ?? null,
-    provider: classificationResult.provider,
-    model: classificationResult.model ?? null,
-    status: classificationResult.provider === "openai" ? "success" : "fallback",
-    fallbackReason: classificationResult.fallback_reason ?? null,
-    tokenUsageJson: classificationResult.token_usage ?? null,
-    resultJson: {
-      classification: classificationResult.classification,
-      not_configured: classificationResult.not_configured,
-    },
-  });
+  if (classificationGenerationId) {
+    await completeAiGeneration(sb, {
+      id: classificationGenerationId,
+      leadId: lead.id,
+      propertyId,
+      ownerId: property.owner_id ?? null,
+      provider: classificationResult.provider,
+      model: classificationResult.model ?? null,
+      status: classificationResult.provider === "openai" ? "success" : "fallback",
+      fallbackReason: classificationResult.fallback_reason ?? null,
+      tokenUsageJson: classificationResult.token_usage ?? null,
+      resultJson: {
+        classification: classificationResult.classification,
+        not_configured: classificationResult.not_configured,
+      },
+    }).catch(() => {});
+  }
 
   await sb.from("lead_messages").insert({
     lead_id: lead.id,
@@ -164,21 +166,23 @@ export async function POST(req: NextRequest) {
     slots,
   });
 
-  await completeAiGeneration(sb, {
-    id: replyGenerationId,
-    leadId: lead.id,
-    propertyId,
-    ownerId: property.owner_id ?? null,
-    provider: replyResult.provider,
-    model: replyResult.model ?? null,
-    status: replyResult.provider === "openai" ? "success" : "fallback",
-    fallbackReason: replyResult.fallback_reason ?? null,
-    tokenUsageJson: replyResult.token_usage ?? null,
-    resultJson: {
-      reply: replyResult.reply,
-      not_configured: replyResult.not_configured,
-    },
-  });
+  if (replyGenerationId) {
+    await completeAiGeneration(sb, {
+      id: replyGenerationId,
+      leadId: lead.id,
+      propertyId,
+      ownerId: property.owner_id ?? null,
+      provider: replyResult.provider,
+      model: replyResult.model ?? null,
+      status: replyResult.provider === "openai" ? "success" : "fallback",
+      fallbackReason: replyResult.fallback_reason ?? null,
+      tokenUsageJson: replyResult.token_usage ?? null,
+      resultJson: {
+        reply: replyResult.reply,
+        not_configured: replyResult.not_configured,
+      },
+    }).catch(() => {});
+  }
 
   await sb.from("lead_messages").insert({
     lead_id: lead.id,
