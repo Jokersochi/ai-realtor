@@ -206,7 +206,7 @@ export async function POST(req: NextRequest) {
     message_text: replyResult.reply,
     status: "not_configured",
     provider: input.channel,
-    error_message: "TODO: connect buyer channel sender adapter for this inbound source.",
+    error_message: "Outbound channel not configured: no sender adapter connected for this inbound source.",
     metadata_json: {
       ai_provider: replyResult.provider,
       model: replyResult.model ?? null,

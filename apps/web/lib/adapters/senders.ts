@@ -16,7 +16,7 @@ export async function sendTelegramMessage(input: { text: string; recipient?: str
       ok: false,
       provider: "telegram",
       code: "not_configured",
-      message: "TODO: set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_CHAT_ID.",
+      message: "Telegram not configured: set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_CHAT_ID env vars.",
     };
   }
 
@@ -52,7 +52,7 @@ export async function sendWhatsAppMessage(_input: { text: string; recipient?: st
       ok: false,
       provider: "whatsapp",
       code: "not_configured",
-      message: "TODO: connect WhatsApp Business provider and set credentials.",
+      message: "WhatsApp not configured: set WHATSAPP_PROVIDER and WhatsApp Business credentials.",
     };
   }
 
@@ -60,7 +60,7 @@ export async function sendWhatsAppMessage(_input: { text: string; recipient?: st
     ok: false,
     provider: "whatsapp",
     code: "not_configured",
-    message: "TODO: implement selected WhatsApp provider adapter once credentials are available.",
+    message: "WhatsApp provider selected but adapter not implemented yet.",
   };
 }
 
