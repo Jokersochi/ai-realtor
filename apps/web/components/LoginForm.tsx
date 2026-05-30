@@ -26,7 +26,7 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
       ? await supabase.auth.signInWithPassword({ email, password })
       : await supabase.auth.signInWithOtp({
         email,
-        options: { emailRedirectTo: `${window.location.origin}${nextPath}` },
+        options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=${nextPath}` },
       });
 
     setIsLoading(false);
