@@ -37,9 +37,16 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(redirectUrl);
   }
 
+  if (request.nextUrl.pathname === "/") {
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = data.user ? "/dashboard" : "/login";
+    redirectUrl.search = "";
+    return NextResponse.redirect(redirectUrl);
+  }
+
   return response;
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/properties/:path*", "/leads/:path*", "/viewings/:path*", "/settings/:path*", "/login"],
+  matcher: ["/dashboard/:path*", "/properties/:path*", "/leads/:path*", "/viewings/:path*", "/settings/:path*", "/login", "/"],
 };
