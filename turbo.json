@@ -3,7 +3,23 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": [".next/**", "dist/**"]
+      "outputs": [".next/**", "dist/**"],
+      "env": [
+        "NEXT_PUBLIC_SUPABASE_URL",
+        "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_DB_URL",
+        "SUPABASE_OWNER_USER_ID",
+        "APP_ORIGIN",
+        "OPENAI_API_KEY",
+        "OPENAI_MODEL",
+        "ALLOW_UNAUTH_WEBHOOKS",
+        "RATE_LIMIT_BACKEND",
+        "RATE_LIMIT_FAIL_CLOSED",
+        "PRICE_LISTING_RUB",
+        "PRICE_FLOOR_RUB",
+        "TIMEZONE"
+      ]
     },
     "typecheck": {
       "dependsOn": ["^build"]
