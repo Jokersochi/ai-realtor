@@ -11,6 +11,13 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  const isProtected = PROTECTED_PREFIXES.some((prefix) => request.nextUrl.pathname.startsWith(prefix));
+  const hasSession = request.cookies.getAll().some((c) => c.name.startsWith("sb-"));
+
+  if (!hasSession && !isProtected && request.nextUrl.pathname !== "/") {
+    return NextResponse.next();
+  }
+
   const response = NextResponse.next({ request });
   const supabase = createServerClient(url, anon, {
     cookies: {
@@ -21,7 +28,6 @@ export async function middleware(request: NextRequest) {
   });
 
   const { data } = await supabase.auth.getUser();
-  const isProtected = PROTECTED_PREFIXES.some((prefix) => request.nextUrl.pathname.startsWith(prefix));
 
   if (isProtected && !data.user) {
     const redirectUrl = request.nextUrl.clone();
