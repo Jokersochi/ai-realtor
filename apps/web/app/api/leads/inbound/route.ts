@@ -8,6 +8,7 @@ import { serviceClient } from "@/lib/supabase-server";
 import { suggestViewingSlots } from "@/lib/schedule";
 import { findExistingLead } from "@/lib/services/lead-service";
 import { sendOwnerSummaryBoth } from "@/lib/services/outbound-service";
+import { completeAiGeneration, startAiGeneration } from "@/lib/services/ai-generation-service";
 
 export async function POST(req: NextRequest) {
   const secretError = requireAutomationSecret(req);
@@ -35,6 +36,24 @@ export async function POST(req: NextRequest) {
   const existingLead = await findExistingLead(sb, propertyId, input);
   if (existingLead.error) return jsonError("database_error", 500, existingLead.error.message, "Failed to find lead.");
   let lead = existingLead.data;
+
+  let classificationGenerationId: string | null = null;
+  try {
+    classificationGenerationId = await startAiGeneration(sb, {
+      generationType: "classification",
+      leadId: lead?.id ?? null,
+      propertyId,
+      ownerId: property.owner_id ?? null,
+      model: process.env.OPENAI_MODEL ?? "gpt-4.1-mini",
+      promptJson: {
+        message: input.message,
+        has_phone: Boolean(input.phone || lead?.phone),
+        property_context: property.passport_json,
+      },
+    });
+  } catch {
+    classificationGenerationId = null;
+  }
 
   const classificationResult = await classifyLeadWithAdapter({
     message: input.message,
@@ -81,6 +100,22 @@ export async function POST(req: NextRequest) {
     lead = data;
   }
 
+  await completeAiGeneration(sb, {
+    id: classificationGenerationId,
+    leadId: lead.id,
+    propertyId,
+    ownerId: property.owner_id ?? null,
+    provider: classificationResult.provider,
+    model: classificationResult.model ?? null,
+    status: classificationResult.provider === "openai" ? "success" : "fallback",
+    fallbackReason: classificationResult.fallback_reason ?? null,
+    tokenUsageJson: classificationResult.token_usage ?? null,
+    resultJson: {
+      classification: classificationResult.classification,
+      not_configured: classificationResult.not_configured,
+    },
+  });
+
   await sb.from("lead_messages").insert({
     lead_id: lead.id,
     external_message_id: input.external_message_id ?? null,
@@ -88,18 +123,61 @@ export async function POST(req: NextRequest) {
     channel: input.channel,
     message_text: input.message,
     ai_generated: false,
-    metadata_json: { classification: classificationResult.classification },
+    metadata_json: {
+      classification: classificationResult.classification,
+      ai_generation_id: classificationGenerationId,
+    },
   });
 
   const slots = classificationResult.classification.status === "viewing_requested"
-    ? await suggestViewingSlots(propertyId, 3)
+    ? await suggestViewingSlots(propertyId, 3, sb)
     : [];
+
+  let replyGenerationId: string | null = null;
+  try {
+    replyGenerationId = await startAiGeneration(sb, {
+      generationType: "reply",
+      leadId: lead.id,
+      propertyId,
+      ownerId: property.owner_id ?? null,
+      model: process.env.OPENAI_MODEL ?? "gpt-4.1-mini",
+      promptJson: {
+        message: input.message,
+        has_phone: Boolean(lead.phone),
+        property: {
+          title: property.title,
+          price_listing: property.price_listing,
+          price_floor: property.price_floor,
+          passport_json: property.passport_json,
+        },
+        slots,
+      },
+    });
+  } catch {
+    replyGenerationId = null;
+  }
 
   const replyResult = await generateReplyWithAdapter({
     message: input.message,
     hasPhone: Boolean(lead.phone),
     property,
     slots,
+  });
+
+  await completeAiGeneration(sb, {
+    id: replyGenerationId,
+    leadId: lead.id,
+    propertyId,
+    ownerId: property.owner_id ?? null,
+    provider: replyResult.provider,
+    model: replyResult.model ?? null,
+    status: replyResult.provider === "openai" ? "success" : "fallback",
+    fallbackReason: replyResult.fallback_reason ?? null,
+    tokenUsageJson: replyResult.token_usage ?? null,
+    resultJson: {
+      reply: replyResult.reply,
+      not_configured: replyResult.not_configured,
+    },
   });
 
   await sb.from("lead_messages").insert({
@@ -113,6 +191,7 @@ export async function POST(req: NextRequest) {
       model: replyResult.model ?? null,
       fallback_reason: replyResult.fallback_reason ?? null,
       not_configured: replyResult.not_configured,
+      ai_generation_id: replyGenerationId,
     },
   });
 
@@ -128,6 +207,7 @@ export async function POST(req: NextRequest) {
       ai_provider: replyResult.provider,
       model: replyResult.model ?? null,
       fallback_reason: replyResult.fallback_reason ?? null,
+      ai_generation_id: replyGenerationId,
     },
   });
 
@@ -137,6 +217,8 @@ export async function POST(req: NextRequest) {
     provider: classificationResult.provider,
     fallback_reason: classificationResult.fallback_reason ?? replyResult.fallback_reason ?? null,
     ai_not_configured: classificationResult.not_configured || replyResult.not_configured,
+    classification_generation_id: classificationGenerationId,
+    reply_generation_id: replyGenerationId,
     owner_id: property.owner_id ?? null,
   });
 
@@ -160,6 +242,10 @@ export async function POST(req: NextRequest) {
     lead,
     classification: classificationResult.classification,
     reply: replyResult.reply,
+    ai_generation_ids: {
+      classification: classificationGenerationId,
+      reply: replyGenerationId,
+    },
     reply_delivery: "queued_not_configured",
     owner_delivery,
   }, 201);
