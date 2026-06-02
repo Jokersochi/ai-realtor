@@ -143,6 +143,6 @@ describe("OpenAI classification adapter", () => {
     expect(result.provider).toBe("rules");
     expect(result.not_configured).toBe(false);
     expect(result.fallback_reason).toBe("openai_invalid_json");
-    expect(result.classification.reasons).toContain("asked about listing actuality");
+    expect(result.classification.reasons).toContain("availability_question_only");
   });
 });
