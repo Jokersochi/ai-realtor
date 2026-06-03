@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { validateLeadCanBeScheduled } from "@/lib/schedule";
-import { completeViewing } from "@/lib/services/viewing-service";
+import { completeViewing, createViewing } from "@/lib/services/viewing-service";
 
 function completionClient(currentNoShowCount: number) {
   const updates: Array<{
@@ -39,6 +39,57 @@ function completionClient(currentNoShowCount: number) {
   return { sb, updates };
 }
 
+function creationClient(lead: Record<string, unknown> | null) {
+  const inserts: Array<{
+    table: string;
+    payload: Record<string, unknown>;
+  }> = [];
+  const updates: Array<{
+    table: string;
+    payload: Record<string, unknown>;
+    filters: Record<string, string>;
+  }> = [];
+
+  const sb = {
+    from(table: string) {
+      const filters: Record<string, string> = {};
+
+      return {
+        select() {
+          return this;
+        },
+        eq(column: string, value: string) {
+          filters[column] = value;
+          return this;
+        },
+        insert(payload: Record<string, unknown>) {
+          inserts.push({ table, payload });
+          return this;
+        },
+        update(payload: Record<string, unknown>) {
+          updates.push({ table, payload, filters });
+          return this;
+        },
+        async maybeSingle() {
+          return { data: lead, error: null };
+        },
+        async single() {
+          return {
+            data: {
+              id: "viewing-1",
+              lead_id: lead?.id,
+              property_id: lead?.property_id,
+            },
+            error: null,
+          };
+        },
+      };
+    },
+  };
+
+  return { sb, inserts, updates };
+}
+
 describe("viewing scheduling business gates", () => {
   it("blocks viewing creation until the lead has a phone", () => {
     expect(
@@ -68,6 +119,72 @@ describe("viewing scheduling business gates", () => {
         manual_confirmation_required: false,
       }),
     ).toBeNull();
+  });
+});
+
+describe("viewing creation", () => {
+  it("does not create a viewing when the lead is missing a phone number", async () => {
+    const { sb, inserts, updates } = creationClient({
+      id: "lead-1",
+      property_id: "property-1",
+      phone: null,
+      no_show_count: 0,
+      manual_confirmation_required: false,
+    });
+
+    const result = await createViewing(sb as never, {
+      lead_id: "lead-1",
+      scheduled_at: "2026-01-10T10:00:00.000Z",
+      ends_at: "2026-01-10T10:30:00.000Z",
+    });
+
+    expect(result.data).toBeNull();
+    expect(result.error?.message).toMatch(/телефона/);
+    expect(inserts).toEqual([]);
+    expect(updates).toEqual([]);
+  });
+
+  it("creates an awaiting-confirmation viewing and marks the lead scheduled", async () => {
+    const { sb, inserts, updates } = creationClient({
+      id: "lead-1",
+      property_id: "property-1",
+      phone: "+79991234567",
+      no_show_count: 0,
+      manual_confirmation_required: false,
+    });
+
+    const result = await createViewing(sb as never, {
+      lead_id: "lead-1",
+      scheduled_at: "2026-01-10T10:00:00.000Z",
+      ends_at: "2026-01-10T10:30:00.000Z",
+    });
+
+    expect(result.error).toBeNull();
+    expect(result.data).toMatchObject({
+      id: "viewing-1",
+      lead_id: "lead-1",
+      property_id: "property-1",
+    });
+    expect(inserts).toEqual([
+      {
+        table: "viewings",
+        payload: {
+          lead_id: "lead-1",
+          property_id: "property-1",
+          scheduled_at: "2026-01-10T10:00:00.000Z",
+          ends_at: "2026-01-10T10:30:00.000Z",
+          status: "awaiting_confirmation",
+          confirmation_status: "pending",
+        },
+      },
+    ]);
+    expect(updates).toEqual([
+      {
+        table: "leads",
+        filters: { id: "lead-1" },
+        payload: { status: "viewing_scheduled" },
+      },
+    ]);
   });
 });
 
