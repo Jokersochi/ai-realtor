@@ -11,8 +11,10 @@ vi.mock("@supabase/ssr", () => ({
 const originalEnv = { ...process.env };
 const mockedCreateServerClient = vi.mocked(createServerClient);
 
+type ExchangeResult = { data: Record<string, never>; error: null };
+
 function mockSupabaseUser(user: { id: string } | null) {
-  const exchangeCodeForSession = vi.fn(async () => ({ data: {}, error: null }));
+  const exchangeCodeForSession = vi.fn(async (): Promise<ExchangeResult> => ({ data: {}, error: null }));
   const getUser = vi.fn(async () => ({ data: { user }, error: null }));
 
   mockedCreateServerClient.mockReturnValue({
@@ -65,6 +67,36 @@ describe("auth routing", () => {
 
     expect(exchangeCodeForSession).toHaveBeenCalledWith("magic-code");
     expect(response.headers.get("location")).toBe("https://app.test/viewings");
+  });
+
+  it("waits for magic-link session exchange before returning the redirect", async () => {
+    let resolveExchange: (value: ExchangeResult) => void = () => {};
+    const exchangePromise = new Promise<ExchangeResult>((resolve) => {
+      resolveExchange = resolve;
+    });
+    const exchangeCodeForSession = vi.fn(() => exchangePromise);
+    mockedCreateServerClient.mockReturnValue({
+      auth: {
+        exchangeCodeForSession,
+        getUser: vi.fn(),
+      },
+    } as unknown as ReturnType<typeof createServerClient>);
+
+    const callbackResult = authCallback(request("https://app.test/auth/callback?code=slow-code"));
+    let returnedBeforeExchange = false;
+    callbackResult.then(() => {
+      returnedBeforeExchange = true;
+    });
+
+    await Promise.resolve();
+
+    expect(returnedBeforeExchange).toBe(false);
+
+    resolveExchange({ data: {}, error: null });
+    const response = await callbackResult;
+
+    expect(exchangeCodeForSession).toHaveBeenCalledWith("slow-code");
+    expect(response.headers.get("location")).toBe("https://app.test/dashboard");
   });
 
   it("redirects callback requests without a code back to login without touching Supabase", async () => {
