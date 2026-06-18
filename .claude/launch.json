@@ -1,0 +1,29 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web (Next.js)",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@ai-realtor/web", "dev"],
+      "port": 3000
+    },
+    {
+      "name": "worker (BullMQ)",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@ai-realtor/worker", "dev"],
+      "autoPort": true
+    },
+    {
+      "name": "infra (Postgres + Redis + MinIO + mailhog)",
+      "runtimeExecutable": "docker",
+      "runtimeArgs": ["compose", "-f", "infra/docker-compose.yml", "up"],
+      "port": 5432
+    },
+    {
+      "name": "all (turbo parallel)",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["dev"],
+      "port": 3000
+    }
+  ]
+}

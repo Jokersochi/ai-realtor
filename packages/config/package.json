@@ -1,0 +1,30 @@
+{
+  "name": "@ai-realtor/config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./eslint-base": "./eslint-base.js",
+    "./eslint-next": "./eslint-next.js",
+    "./eslint-node": "./eslint-node.js",
+    "./tsconfig-base.json": "./tsconfig-base.json",
+    "./tsconfig-next.json": "./tsconfig-next.json",
+    "./tsconfig-node.json": "./tsconfig-node.json"
+  },
+  "files": [
+    "eslint-*.js",
+    "tsconfig-*.json"
+  ],
+  "dependencies": {
+    "@typescript-eslint/eslint-plugin": "^8.8.0",
+    "@typescript-eslint/parser": "^8.8.0",
+    "eslint": "^9.11.1",
+    "eslint-config-prettier": "^9.1.0",
+    "eslint-plugin-import": "^2.31.0",
+    "eslint-plugin-react": "^7.37.1",
+    "eslint-plugin-react-hooks": "^5.0.0",
+    "eslint-plugin-tailwindcss": "^3.17.4",
+    "globals": "^15.10.0",
+    "typescript-eslint": "^8.8.0"
+  }
+}

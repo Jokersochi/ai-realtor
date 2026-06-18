@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__Claude_Preview__preview_start",
+      "Bash(pnpm install *)",
+      "Bash(sed -i 's|^/\\\\* \\\\\\(----------\\\\\\) \\\\\\(.*\\\\\\) \\\\1 \\\\*/|// \\\\1 \\\\2 \\\\1|' packages/db/prisma/schema.prisma)",
+      "Read(//c/c/Users/joker/OneDrive/Downloads/ai-realtor/packages/db/prisma/**)",
+      "Bash(pnpm --filter @ai-realtor/db prisma:generate)",
+      "Read(//c/Program Files/Docker/Docker/**)",
+      "Read(//c/Users/joker/AppData/Local/Docker/**)",
+      "Bash(\"/c/Program Files/Docker/Docker/Docker Desktop.exe\")",
+      "Bash(disown)",
+      "Bash(docker info *)",
+      "Bash(docker version *)",
+      "Bash(tasklist //FI \"IMAGENAME eq Docker Desktop.exe\")",
+      "Bash(tasklist //FI \"IMAGENAME eq com.docker.backend.exe\")",
+      "Bash(cmd.exe //c start \"\" \"C:\\\\Program Files\\\\Docker\\\\Docker\\\\Docker Desktop.exe\")"
+    ]
+  }
+}

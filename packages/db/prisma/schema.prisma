@@ -1,0 +1,400 @@
+// AI-Realtor — доменная модель.
+// Мульти-тенантная: все tenant-таблицы несут agency_id + RLS-политика в Supabase.
+
+generator client {
+  provider      = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  directUrl  = env("DIRECT_URL")
+  extensions = [pgcrypto, vector, pg_trgm]
+}
+
+// ---------- Auth / Tenancy ----------
+
+model User {
+  id          String       @id @default(uuid()) @db.Uuid
+  email       String       @unique
+  fullName    String?
+  phone       String?
+  avatarUrl   String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  memberships Membership[]
+  auditLogs   AuditLog[]
+
+  @@index([email])
+  @@map("users")
+}
+
+model Agency {
+  id             String              @id @default(uuid()) @db.Uuid
+  name           String
+  slug           String              @unique
+  inn            String?             @db.VarChar(12)
+  ogrn           String?             @db.VarChar(15)
+  legalAddress   String?
+  contactPhone   String?
+  contactEmail   String?
+  websiteUrl     String?
+  logoUrl        String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  memberships    Membership[]
+  properties     Property[]
+  leads          Lead[]
+  documents      Document[]
+  subscriptions  Subscription[]
+  platformCreds  PlatformCredential[]
+  auditLogs      AuditLog[]
+  usageRecords   UsageRecord[]
+
+  @@map("agencies")
+}
+
+enum MembershipRole {
+  owner
+  admin
+  agent
+  assistant
+}
+
+model Membership {
+  id        String         @id @default(uuid()) @db.Uuid
+  agencyId  String         @db.Uuid
+  userId    String         @db.Uuid
+  role      MembershipRole
+  isActive  Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  agency    Agency         @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([agencyId, userId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+// ---------- Property catalog ----------
+
+enum PropertyType {
+  apartment
+  room
+  house
+  townhouse
+  land
+  commercial
+  garage
+}
+
+model Property {
+  id           String     @id @default(uuid()) @db.Uuid
+  agencyId     String     @db.Uuid
+  type         PropertyType
+  title        String
+  description  String
+  priceKopecks BigInt
+  currency     String     @default("RUB") @db.VarChar(3)
+  address      Json
+  attributes   Json
+  photos       Json       @default("[]")
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  agency       Agency     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  listings     Listing[]
+  leads        Lead[]
+  documents    Document[]
+  embeddings   PropertyEmbedding[]
+
+  @@index([agencyId, isActive])
+  @@index([agencyId, createdAt(sort: Desc)])
+  @@map("properties")
+}
+
+/// RAG-чанк по объекту (описание, FAQ, история успешных диалогов).
+/// Использует pgvector; индекс создаётся SQL-миграцией (ivfflat).
+model PropertyEmbedding {
+  id         String                @id @default(uuid()) @db.Uuid
+  propertyId String                @db.Uuid
+  chunkType  String                @db.VarChar(50) // description | faq | dialog | manual
+  content    String
+  embedding  Unsupported("vector(1024)")
+  metadata   Json                  @default("{}")
+  createdAt  DateTime              @default(now())
+  property   Property              @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, chunkType])
+  @@map("property_embeddings")
+}
+
+// ---------- Listing platforms ----------
+
+enum ListingPlatform {
+  avito
+  cian
+  domklik
+  yandex_realty
+}
+
+enum ListingStatus {
+  draft
+  queued
+  publishing
+  active
+  paused
+  rejected
+  expired
+  archived
+}
+
+model Listing {
+  id            String         @id @default(uuid()) @db.Uuid
+  propertyId    String         @db.Uuid
+  platform      ListingPlatform
+  status        ListingStatus  @default(draft)
+  externalId    String?
+  externalUrl   String?
+  publishedAt   DateTime?
+  lastSyncedAt  DateTime?
+  errorMessage  String?
+  views         Int            @default(0)
+  contacts      Int            @default(0)
+  rawSnapshot   Json?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  property      Property       @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  leads         Lead[]
+
+  @@unique([propertyId, platform])
+  @@index([status])
+  @@map("listings")
+}
+
+/// Зашифрованные credentials риелтора к Avito/Cian/Domklik и т.д.
+/// Шифруется на уровне приложения (libsodium, VAULT_MASTER_KEY). НЕ хранится в plain.
+model PlatformCredential {
+  id               String          @id @default(uuid()) @db.Uuid
+  agencyId         String          @db.Uuid
+  platform         ListingPlatform
+  label            String?         // «Основной аккаунт», «Для аренды» и т.п.
+  encryptedPayload Bytes
+  nonce            Bytes
+  lastVerifiedAt   DateTime?
+  isActive         Boolean         @default(true)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  agency           Agency          @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@unique([agencyId, platform, label])
+  @@map("platform_credentials")
+}
+
+// ---------- Leads / Conversations ----------
+
+enum LeadStage {
+  new
+  qualifying
+  viewing_scheduled
+  negotiating
+  deposit_paid
+  contract_signed
+  closed_won
+  closed_lost
+}
+
+model Lead {
+  id                 String        @id @default(uuid()) @db.Uuid
+  agencyId           String        @db.Uuid
+  propertyId         String        @db.Uuid
+  listingId          String?       @db.Uuid
+  platform           ListingPlatform
+  stage              LeadStage     @default(new)
+  contactName        String?
+  contactPhone       String?
+  contactEmail       String?
+  externalContactId  String?
+  score              Int           @default(0)
+  budgetKopecks      BigInt?
+  aiPausedByUser     Boolean       @default(false)
+  notes              String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  agency             Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property           Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  listing            Listing?      @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  conversations      Conversation[]
+  documents          Document[]
+
+  @@index([agencyId, stage, updatedAt(sort: Desc)])
+  @@index([agencyId, propertyId])
+  @@unique([platform, externalContactId, propertyId])
+  @@map("leads")
+}
+
+model Conversation {
+  id                String    @id @default(uuid()) @db.Uuid
+  leadId            String    @db.Uuid
+  platform          ListingPlatform
+  externalThreadId  String?
+  lastActivityAt    DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  lead              Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  messages          Message[]
+
+  @@unique([platform, externalThreadId])
+  @@index([leadId, lastActivityAt(sort: Desc)])
+  @@map("conversations")
+}
+
+enum MessageRole {
+  user
+  assistant
+  system
+  agent
+}
+
+model Message {
+  id             String       @id @default(uuid()) @db.Uuid
+  conversationId String       @db.Uuid
+  role           MessageRole
+  content        String
+  tokensIn       Int          @default(0)
+  tokensOut      Int          @default(0)
+  costUsdMicros  Int          @default(0)
+  toolCalls      Json?
+  createdAt      DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+// ---------- Documents ----------
+
+enum DocumentType {
+  preliminary_contract
+  purchase_agreement
+  deposit_invoice
+  act_of_acceptance
+  power_of_attorney
+}
+
+enum SignatureProvider {
+  sber_sign
+  kontur
+  krypto_pro
+  manual
+}
+
+model Document {
+  id                String             @id @default(uuid()) @db.Uuid
+  agencyId          String             @db.Uuid
+  leadId            String?            @db.Uuid
+  propertyId        String?            @db.Uuid
+  type              DocumentType
+  title             String
+  pdfUrl            String
+  data              Json
+  signedAt          DateTime?
+  signatureProvider SignatureProvider?
+  createdAt         DateTime           @default(now())
+  agency            Agency             @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  lead              Lead?              @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  property          Property?          @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, createdAt(sort: Desc)])
+  @@index([leadId])
+  @@map("documents")
+}
+
+// ---------- Billing ----------
+
+enum SubscriptionPlan {
+  starter
+  pro
+  agency
+  enterprise
+}
+
+enum SubscriptionStatus {
+  trialing
+  active
+  past_due
+  canceled
+  unpaid
+}
+
+model Subscription {
+  id                      String             @id @default(uuid()) @db.Uuid
+  agencyId                String             @db.Uuid
+  plan                    SubscriptionPlan
+  status                  SubscriptionStatus
+  currentPeriodStart      DateTime
+  currentPeriodEnd        DateTime
+  trialEndsAt             DateTime?
+  yukassaPaymentMethodId  String?
+  cancelAtPeriodEnd       Boolean            @default(false)
+  tokensUsedThisPeriod    BigInt             @default(0)
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+  agency                  Agency             @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  payments                Payment[]          @relation("SubscriptionPayments")
+
+  @@index([agencyId, status])
+  @@map("subscriptions")
+}
+
+model Payment {
+  id                 String       @id @default(uuid()) @db.Uuid
+  subscriptionId     String       @db.Uuid
+  yukassaPaymentId   String       @unique
+  amountKopecks      BigInt
+  currency           String       @default("RUB") @db.VarChar(3)
+  status             String
+  paidAt             DateTime?
+  rawWebhook         Json?
+  createdAt          DateTime     @default(now())
+  subscription       Subscription @relation("SubscriptionPayments", fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId, createdAt(sort: Desc)])
+  @@map("payments")
+}
+
+/// Учёт использования LLM/операций для биллинга и квот.
+model UsageRecord {
+  id            String    @id @default(uuid()) @db.Uuid
+  agencyId      String    @db.Uuid
+  kind          String    // llm_tokens | listing_publish | document_generated | sms_sent
+  quantity      BigInt
+  costUsdMicros BigInt    @default(0)
+  metadata      Json      @default("{}")
+  occurredAt    DateTime  @default(now())
+  agency        Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId, kind, occurredAt(sort: Desc)])
+  @@map("usage_records")
+}
+
+// ---------- Audit ----------
+
+model AuditLog {
+  id         String    @id @default(uuid()) @db.Uuid
+  agencyId   String?   @db.Uuid
+  userId     String?   @db.Uuid
+  action     String
+  entityType String?
+  entityId   String?
+  metadata   Json      @default("{}")
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  agency     Agency?   @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, createdAt(sort: Desc)])
+  @@index([action, createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
