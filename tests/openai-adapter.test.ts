@@ -75,7 +75,7 @@ describe("OpenAI classification response parsing", () => {
             },
           ],
           usage: { input_tokens: 12, output_tokens: 8 },
-        })),
+        }),
       })),
     );
 
