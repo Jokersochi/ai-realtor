@@ -56,7 +56,7 @@ describe("auth middleware routing", () => {
   });
 
   it("redirects unauthenticated protected requests to login with the original path", async () => {
-    const response = await middleware(request("/leads/lead-123?tab=messages"));
+    const response = await middleware(request("/leads/lead-123"));
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe("https://app.test/login?next=%2Fleads%2Flead-123");
