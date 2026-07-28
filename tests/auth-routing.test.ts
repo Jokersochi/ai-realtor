@@ -104,6 +104,34 @@ describe("auth callback route", () => {
     expect(redirect.pathname).toBe("/viewings");
   });
 
+  it("waits for the magic-link session exchange before redirecting", async () => {
+    const { GET } = await import("../apps/web/app/auth/callback/route");
+    let resolveExchange: (() => void) | undefined;
+    let settled = false;
+
+    exchangeCodeForSessionMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveExchange = () => resolve({ data: { session: { access_token: "token" } }, error: null });
+        }),
+    );
+
+    const responsePromise = GET(request("https://app.test/auth/callback?code=magic-code&next=/leads"));
+    responsePromise.finally(() => {
+      settled = true;
+    });
+
+    await Promise.resolve();
+    expect(exchangeCodeForSessionMock).toHaveBeenCalledWith("magic-code");
+    expect(settled).toBe(false);
+
+    resolveExchange?.();
+    const response = await responsePromise;
+
+    expect(settled).toBe(true);
+    expect(locationPath(response).pathname).toBe("/leads");
+  });
+
   it("does not create a Supabase client when callback code is missing", async () => {
     const { GET } = await import("../apps/web/app/auth/callback/route");
 
