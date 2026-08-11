@@ -16,6 +16,7 @@ export const metadata: Metadata = {
 const NAV_ITEMS = [
   ["/dashboard", "Dashboard"],
   ["/properties", "Объекты"],
+  ["/agents", "ИИ-агенты"],
   ["/leads", "Лиды"],
   ["/viewings", "Показы"],
   ["/settings", "Настройки"],
