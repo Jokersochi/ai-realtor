@@ -60,6 +60,60 @@ This runbook covers n8n/app operations for Day0-Day2 rollout. It assumes the web
 - Reminder and post-viewing workflow executions do not duplicate messages for the same viewing.
 - Manual confirmation required after two no-shows is visible to the operator.
 
+## Incident recovery for stalled or failed n8n executions
+
+Treat an execution as suspicious when it remains `running` materially longer than that workflow's normal SLA, no new node logs appear, or queue-mode work accumulates without workers consuming it. For inbound-lead processing, use 10 minutes as a conservative investigation threshold rather than an automatic retry trigger.
+
+### Fast triage
+
+1. Open **Executions** and record the workflow name, execution ID, start time, and last successful node.
+2. Check the app health endpoint and the specific API dependency used by the failed node before touching the execution.
+3. Check n8n database/worker health when queue mode is enabled.
+4. Check for credential, rate-limit, network, or downstream provider errors.
+5. Preserve the original payload and its business idempotency keys before retrying.
+
+### Safe retry policy
+
+1. Prefer **Retry from failed node** when the failed path is known and prior side effects are understood.
+2. Before any full replay, verify that the operation is idempotent or has a stable deduplication key such as lead ID, external message ID, viewing ID, or report date.
+3. For `POST /api/leads/inbound`, preserve the original external identifiers/idempotency context instead of generating a new synthetic event identity.
+4. Do not bulk-retry while the downstream dependency is still unhealthy.
+5. After retry, verify both the API result and the resulting Supabase/audit state so a successful HTTP response is not mistaken for complete recovery.
+
+### Multiple stalled executions
+
+1. Temporarily deactivate only the affected workflow.
+2. Fix the underlying dependency or credential problem.
+3. Restart the n8n worker/main process only when worker/process health is actually implicated; do not use process restart as the first diagnostic action.
+4. Reactivate the workflow after a manual staging or controlled production smoke test succeeds.
+5. Reprocess missed business events only from a reviewed source list and in small batches.
+
+### DLQ and replay status
+
+The historical profile-repository workflow prototypes used a `retry -> alert -> DLQ` pattern. The canonical `ai-realtor` repository does **not** currently define a dedicated DLQ API/backend contract, so operators must not assume a durable DLQ exists.
+
+Until a canonical DLQ is implemented:
+
+- preserve failed execution IDs and source payload identifiers in the incident record;
+- use n8n execution history plus application/Supabase state to build the replay list;
+- deduplicate the replay list before execution;
+- replay in small batches and verify side effects after each batch;
+- never add placeholder `ALERT_API_BASE_URL`, `AUDIT_API_BASE_URL`, or `DLQ_API_BASE_URL` credentials to production merely to mirror an old skeleton.
+
+A future DLQ implementation must define storage ownership, retention, deduplication key, replay authorization, alerting behavior, and tests before workflow JSON depends on it.
+
+### Post-recovery verification
+
+- Inbound lead: provider webhook reaches the canonical `/api/leads/inbound` path, the lead/message state is persisted once, and owner escalation behavior is correct.
+- Reminders: 15-minute schedule resumes without duplicate reminder/cancel actions for the same viewing.
+- Daily report: the 20:00 schedule reaches `/api/dashboard` and `/api/owner/daily-summary` once for the expected reporting window.
+- Viewings/post-viewing: status transitions and follow-ups remain consistent after replay.
+- Monitoring: no continuing spike in n8n failures or app 4xx/5xx responses.
+
+### Incident escalation record
+
+Escalate when repeated controlled retries fail, degradation exceeds 30 minutes, or loss/duplication of business events is confirmed. Record at minimum: incident window in UTC, affected workflow(s), affected execution count, representative execution IDs, relevant request/business IDs, last known-good deployment/workflow version, and links to logs or dashboards.
+
 ## Backup checklist
 
 - Supabase automated backups enabled; PITR enabled for production where available.
