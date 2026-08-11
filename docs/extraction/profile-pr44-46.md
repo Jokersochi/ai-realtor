@@ -31,6 +31,20 @@ Residual audit candidates from #44:
 
 Security-sensitive material from #44 — migrations/RLS/API routes — must not be imported without a schema/API diff, tests, and rollback implications.
 
+#### Residual audit result
+
+The five agent documents are sprint-status notes, not reusable product code. Their implemented items are already represented by the canonical architecture:
+
+- security/RLS: owner-scoped production policies and hardening are present in `packages/db/migrations/0004_production_hardening.sql`, with auth routing tests in the current test suite;
+- reliability: canonical inbound dedup/idempotency and production tables supersede the historical standalone idempotency-service note;
+- observability/API envelopes: `apps/web/lib/http.ts` provides the current `request_id` success/error envelope and automation-secret contract;
+- ops: the canonical `docs/ops/RUNBOOK.md` plus the PR #46 extraction supersede the old sprint checklist;
+- classification fixtures: the scenarios are already represented by current classification docs/tests and should not be copied as a second fixture tree.
+
+One #44 requirement remains valid but should be implemented from current code, not imported from the historical MVP: publish a canonical OpenAPI contract. This is tracked separately in `Jokersochi/ai-realtor#42`.
+
+Disposition for the five `docs/agents/*` files and `test-fixtures/ai-classification-cases.json`: **superseded; do not copy**.
+
 ### PR #45 — production-readiness document
 
 Source commit: `0187f225`.
