@@ -30,6 +30,7 @@ export const propertyPassportSchema = z.object({
 });
 
 const propertyBaseSchema = z.object({
+  assigned_agent_id: z.string().uuid().nullable().optional(),
   title: z.string().min(3).max(160),
   address: z.string().min(3).max(300),
   price_listing: z.coerce.number().positive(),
@@ -123,6 +124,7 @@ export const viewingCreateSchema = z.object({
 });
 
 export const leadPatchSchema = z.object({
+  assigned_agent_id: z.string().uuid().nullable().optional(),
   name: z.string().min(1).max(120).nullable().optional(),
   phone: z.string().nullable().optional().transform((value) => (value === undefined ? undefined : normalizePhone(value))),
   temperature: leadTemperatureSchema.optional(),

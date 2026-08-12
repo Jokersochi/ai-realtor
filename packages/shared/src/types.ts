@@ -37,6 +37,7 @@ export type PropertyPassport = {
 export type Property = {
   id: string;
   owner_id: string | null;
+  assigned_agent_id: string | null;
   title: string;
   address: string;
   price_listing: number;
@@ -49,6 +50,7 @@ export type Property = {
 export type Lead = {
   id: string;
   property_id: string;
+  assigned_agent_id: string | null;
   external_id: string | null;
   source: string;
   name: string | null;
