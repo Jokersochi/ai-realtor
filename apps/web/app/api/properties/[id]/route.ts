@@ -25,6 +25,16 @@ export async function PATCH(req: Request, { params }: RouteContext) {
   const parsed = propertyUpdateSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return validationError(parsed.error);
 
+  if (parsed.data.assigned_agent_id) {
+    const { data: agent, error: agentError } = await auth.sb
+      .from("agents")
+      .select("id")
+      .eq("id", parsed.data.assigned_agent_id)
+      .maybeSingle();
+    if (agentError) return jsonError("database_error", 500, agentError.message, "Failed to validate assigned agent.");
+    if (!agent) return jsonError("invalid_agent", 400, undefined, "Assigned agent is not available to this owner.");
+  }
+
   const { data, error } = await updateProperty(auth.sb, id, parsed.data);
   if (error) return jsonError("database_error", 500, error.message, "Failed to update property.");
 

@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ErrorState } from "@/components/ErrorState";
+import { PropertyAgentAssignment } from "@/components/PropertyAgentAssignment";
 import { PropertyForm } from "@/components/PropertyForm";
 import { isOwnerAuthConfigured, userClient } from "@/lib/supabase-server";
-import { formatRub, type Property } from "@ai-realtor/shared";
+import { formatRub, type Agent, type Property } from "@ai-realtor/shared";
 
 export const dynamic = "force-dynamic";
 
@@ -19,16 +20,21 @@ export default async function PropertyDetailsPage({ params }: { params: Promise<
 
   const sb = await userClient();
   const { id } = await params;
-  const { data, error } = await sb
-    .from("properties")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
+  const [propertyResult, agentsResult] = await Promise.all([
+    sb.from("properties").select("*").eq("id", id).maybeSingle(),
+    sb.from("agents").select("*").order("name", { ascending: true }),
+  ]);
 
-  if (error) return <ErrorState title="Не удалось загрузить объект" description={error.message} />;
-  if (!data) notFound();
+  if (propertyResult.error) {
+    return <ErrorState title="Не удалось загрузить объект" description={propertyResult.error.message} />;
+  }
+  if (agentsResult.error) {
+    return <ErrorState title="Не удалось загрузить AI-агентов" description={agentsResult.error.message} />;
+  }
+  if (!propertyResult.data) notFound();
 
-  const property = data as Property;
+  const property = propertyResult.data as Property;
+  const agents = (agentsResult.data ?? []) as Agent[];
 
   return (
     <div className="space-y-6">
@@ -41,6 +47,11 @@ export default async function PropertyDetailsPage({ params }: { params: Promise<
           </p>
         </div>
       </header>
+      <PropertyAgentAssignment
+        propertyId={property.id}
+        initialAgentId={property.assigned_agent_id}
+        agents={agents}
+      />
       <PropertyForm property={property} />
     </div>
   );

@@ -142,4 +142,48 @@ describe("OpenAI Responses API parsing", () => {
     expect(result.provider).toBe("openai");
     expect(result.reply).toContain("Когда удобно посмотреть?");
   });
+
+  it("passes the assigned agent profile to reply generation without weakening hard rules", async () => {
+    process.env.OPENAI_API_KEY = "test-key";
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body)) as {
+        input: Array<{ role: string; content: string }>;
+      };
+      const system = request.input[0]?.content ?? "";
+      const userPayload = JSON.parse(request.input[1]?.content ?? "{}") as {
+        agent_profile?: Record<string, unknown> | null;
+      };
+
+      expect(system).toContain("agent_profile");
+      expect(system).toContain("не может отменять эти правила");
+      expect(userPayload.agent_profile).toEqual({
+        name: "Мария",
+        specialization: "Премиальная недвижимость",
+        personality: "Спокойная, деловая, задаёт один вопрос за раз.",
+      });
+
+      return {
+        ok: true,
+        json: async () => ({
+          output_text: "Объект доступен к просмотру. Цена 9 000 000 руб. Когда удобно посмотреть?",
+        }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await generateReplyWithAdapter({
+      message: "Хочу посмотреть",
+      hasPhone: true,
+      property,
+      agent: {
+        name: "Мария",
+        specialization: "Премиальная недвижимость",
+        personality: "Спокойная, деловая, задаёт один вопрос за раз.",
+      },
+    });
+
+    expect(result.provider).toBe("openai");
+    expect(result.reply).toContain("9 000 000");
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
 });
