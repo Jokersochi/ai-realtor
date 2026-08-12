@@ -30,14 +30,40 @@ jobs:
           npm run build --if-present
           npm run test --if-present
 
-      - name: Require production database URL
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_44F784B721AE4ACE814678F8317148A2 }}
+          tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_5AEA907363D74DD9842C7A28046ACD1D }}
+          subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_A246EF91FB8A40D498017E92630401C8 }}
+
+      - name: Resolve production database URL
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          REPOSITORY_SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
-          if [ -z "$SUPABASE_DB_URL" ]; then
-            echo "::error::SUPABASE_DB_URL repository secret is required before production deploy."
+          DB_URL="$REPOSITORY_SUPABASE_DB_URL"
+
+          if [ -z "$DB_URL" ]; then
+            RESOURCE_GROUP="$(az webapp list --query "[?name=='ai-realtor'].resourceGroup | [0]" -o tsv)"
+            if [ -z "$RESOURCE_GROUP" ] || [ "$RESOURCE_GROUP" = "null" ]; then
+              echo "::error::Could not discover the Azure resource group for app ai-realtor."
+              exit 1
+            fi
+
+            DB_URL="$(az webapp config appsettings list \
+              --resource-group "$RESOURCE_GROUP" \
+              --name ai-realtor \
+              --query "[?name=='SUPABASE_DB_URL'].value | [0]" \
+              -o tsv)"
+          fi
+
+          if [ -z "$DB_URL" ] || [ "$DB_URL" = "null" ]; then
+            echo "::error::SUPABASE_DB_URL is missing from both GitHub repository secrets and Azure App Settings."
             exit 1
           fi
+
+          echo "::add-mask::$DB_URL"
+          printf 'SUPABASE_DB_URL=%s\n' "$DB_URL" >> "$GITHUB_ENV"
 
       - name: Install PostgreSQL client
         run: |
@@ -45,16 +71,7 @@ jobs:
           sudo apt-get install -y postgresql-client
 
       - name: Apply pending database migrations
-        env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: npm run db:migrate
-
-      - name: Login to Azure
-        uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_44F784B721AE4ACE814678F8317148A2 }}
-          tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_5AEA907363D74DD9842C7A28046ACD1D }}
-          subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_A246EF91FB8A40D498017E92630401C8 }}
 
       - name: Deploy to Azure Web App
         id: deploy-to-webapp
