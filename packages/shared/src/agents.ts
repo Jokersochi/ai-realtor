@@ -8,8 +8,15 @@ export const agentCreateSchema = z.object({
   personality: z.string().trim().min(1).max(1200),
 });
 
+export const agentPersonalitySuggestionSchema = z.object({
+  name: z.string().trim().max(120).optional(),
+  specialization: z.string().trim().min(1).max(240),
+  current_personality: z.string().trim().max(1200).optional(),
+});
+
 export type AgentStatus = z.infer<typeof agentStatusSchema>;
 export type AgentCreate = z.infer<typeof agentCreateSchema>;
+export type AgentPersonalitySuggestion = z.infer<typeof agentPersonalitySuggestionSchema>;
 
 export type Agent = AgentCreate & {
   id: string;
