@@ -34,6 +34,21 @@ x-ai-realtor-secret: <environment-specific N8N_WEBHOOK_SECRET>
    - `reminders.json` and `post-viewing.json` with staging test data.
 6. Activate schedules only after app logs, Supabase writes, and owner notifications look correct.
 
+## Reliability policy
+
+The canonical workflows use the real AI Realtor API contract. Historical skeleton workflows from the profile repository used separate `LEAD_API_BASE_URL`, `AUDIT_API_BASE_URL`, `ALERT_API_BASE_URL`, and `DLQ_API_BASE_URL` services with a generic `retry -> alert -> DLQ` branch. Do not import those skeletons or add placeholder production credentials for services that the canonical app does not implement.
+
+When adding retry behavior to a canonical workflow:
+
+1. Preserve the existing `AI_REALTOR_APP_URL` + `x-ai-realtor-secret` contract.
+2. Retry only operations whose idempotency/deduplication behavior is understood.
+3. Preserve source identifiers such as external message ID, lead ID, viewing ID, or report date across retries.
+4. Prefer a bounded retry path with explicit terminal failure handling; never create an unbounded workflow loop.
+5. Verify application/Supabase state after replay, not only the n8n execution status.
+6. Add a dedicated DLQ only after its storage, retention, deduplication, replay authorization, and alert contract are implemented and tested in this repository.
+
+Incident triage, safe retry, replay, and post-recovery checks are documented in `docs/ops/RUNBOOK.md`.
+
 ## Staging and prod separation
 
 - Use different app deployments, Supabase projects, n8n credentials, and n8n variables.
