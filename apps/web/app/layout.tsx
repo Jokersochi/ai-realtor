@@ -18,6 +18,7 @@ const NAV_ITEMS = [
   ["/properties", "Объекты"],
   ["/agents", "ИИ-агенты"],
   ["/leads", "Лиды"],
+  ["/conversations", "Переговоры"],
   ["/viewings", "Показы"],
   ["/settings", "Настройки"],
 ] as const;
