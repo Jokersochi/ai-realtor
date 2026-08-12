@@ -45,10 +45,23 @@ export async function POST(req: NextRequest) {
   const slots = lead ? await suggestViewingSlots(lead.property_id, 3, sb).catch(() => []) : [];
   if (!property) return jsonError("property_not_found", 404, undefined, "Property not found.");
 
+  const assignedAgentId = lead?.assigned_agent_id ?? property.assigned_agent_id ?? null;
+  let agent = null;
+  if (assignedAgentId) {
+    const { data: agentData, error: agentError } = await sb
+      .from("agents")
+      .select("id, name, specialization, personality, status")
+      .eq("id", assignedAgentId)
+      .maybeSingle();
+    if (agentError) return jsonError("database_error", 500, agentError.message, "Failed to load assigned agent.");
+    agent = agentData;
+  }
+
   const result = await generateReplyWithAdapter({
     message: parsed.data.message,
     hasPhone: parsed.data.has_phone || Boolean(lead?.phone),
     property,
+    agent,
     slots,
   });
 
@@ -64,6 +77,8 @@ export async function POST(req: NextRequest) {
         model: result.model ?? null,
         fallback_reason: result.fallback_reason ?? null,
         not_configured: result.not_configured,
+        agent_id: agent?.id ?? null,
+        agent_name: agent?.name ?? null,
       },
     });
     await audit("lead", lead.id, "ai.reply_generated", {
@@ -71,9 +86,16 @@ export async function POST(req: NextRequest) {
       model: result.model ?? null,
       fallback_reason: result.fallback_reason ?? null,
       not_configured: result.not_configured,
+      agent_id: agent?.id ?? null,
+      agent_name: agent?.name ?? null,
       owner_id: ownerId,
     });
   }
 
-  return jsonOk(result);
+  return jsonOk({
+    ...result,
+    agent: agent
+      ? { id: agent.id, name: agent.name, specialization: agent.specialization }
+      : null,
+  });
 }
