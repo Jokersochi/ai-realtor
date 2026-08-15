@@ -65,7 +65,7 @@ function creationClient({
   return { sb, inserts, updates };
 }
 
-function completionClient(currentNoShowCount: number) {
+function completionClient(currentNoShowCount: number, viewingError: Error | null = null) {
   const updates: Array<{
     table: string;
     payload: Record<string, unknown>;
@@ -90,7 +90,9 @@ function completionClient(currentNoShowCount: number) {
         },
         async single() {
           if (table === "viewings") {
-            return { data: { id: "viewing-1", lead_id: "lead-1" }, error: null };
+            return viewingError
+              ? { data: null, error: viewingError }
+              : { data: { id: "viewing-1", lead_id: "lead-1" }, error: null };
           }
 
           return { data: { no_show_count: currentNoShowCount }, error: null };
@@ -273,5 +275,16 @@ describe("viewing completion state transitions", () => {
         manual_confirmation_required: false,
       },
     });
+  });
+
+  it("does not mutate the lead when the viewing update fails", async () => {
+    const updateError = new Error("viewing update failed");
+    const { sb, updates } = completionClient(0, updateError);
+
+    const result = await completeViewing(sb as never, "viewing-1", false);
+
+    expect(result).toMatchObject({ data: null, error: updateError, no_show_count: null });
+    expect(updates).toHaveLength(1);
+    expect(updates[0]).toMatchObject({ table: "viewings", filters: { id: "viewing-1" } });
   });
 });
