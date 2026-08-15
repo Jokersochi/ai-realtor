@@ -154,14 +154,23 @@ grant execute on function public.consume_rate_limit(text, integer, integer) to s
 
 do $$
 begin
-  alter table public.viewings
-    add constraint viewings_no_overlap_active
-    exclude using gist (
-      property_id with =,
-      tstzrange(scheduled_at, ends_at, '[)') with &&
-    )
-    where (status in ('requested', 'awaiting_confirmation', 'confirmed'));
-exception when duplicate_object then null;
+  if not exists (
+    select 1
+      from pg_constraint c
+      join pg_class r on r.oid = c.conrelid
+      join pg_namespace n on n.oid = r.relnamespace
+     where n.nspname = 'public'
+       and r.relname = 'viewings'
+       and c.conname = 'viewings_no_overlap_active'
+  ) then
+    alter table public.viewings
+      add constraint viewings_no_overlap_active
+      exclude using gist (
+        property_id with =,
+        tstzrange(scheduled_at, ends_at, '[)') with &&
+      )
+      where (status in ('requested', 'awaiting_confirmation', 'confirmed'));
+  end if;
 end $$;
 
 create or replace function public.prevent_audit_log_mutation()

@@ -13,7 +13,10 @@ if (!dbUrl) {
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), "../migrations");
 const files = readdirSync(migrationsDir)
   .filter((file) => file.endsWith(".sql"))
+  // 0004 is the canonical production RLS hardening migration; 0002 is a
+  // legacy permissive baseline and must never run in production.
   .filter((file) => !file.includes("_seed"))
+  .filter((file) => file !== "0002_rls.sql")
   .sort();
 
 function runPsql({ sql, query = false }) {
@@ -81,4 +84,4 @@ for (const file of files) {
   appliedNow += 1;
 }
 
-console.log(`Database migrations complete. Applied ${appliedNow}; already current ${files.length - appliedNow}. Seed files are intentionally excluded; use npm run db:seed explicitly.`);
+console.log(`Database migrations complete. Applied ${appliedNow}; already current ${files.length - appliedNow}. Seed files and legacy 0002_rls.sql are intentionally excluded; use npm run db:seed explicitly.`);
