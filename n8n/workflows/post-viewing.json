@@ -48,7 +48,7 @@
       "typeVersion": 2,
       "position": [560, 0],
       "parameters": {
-        "jsCode": "const staticData = $getWorkflowStaticData('global'); staticData.postViewingActions ??= {}; const now = Date.now(); const actions = []; const viewings = $json.viewings ?? []; for (const viewing of viewings) { const endsAt = Date.parse(viewing.ends_at ?? viewing.scheduled_at); if (!Number.isFinite(endsAt) || endsAt > now) { continue; } if (!['confirmed', 'awaiting_confirmation'].includes(viewing.status)) { continue; } const noShow = viewing.status !== 'confirmed'; const key = viewing.id + ':' + (noShow ? 'no_show' : 'completed'); if (staticData.postViewingActions[key]) { continue; } staticData.postViewingActions[key] = new Date().toISOString(); actions.push({ viewing_id: viewing.id, lead_id: viewing.lead_id, no_show: noShow }); } return actions.map((action) => ({ json: action }));"
+        "jsCode": "const staticData = $getWorkflowStaticData('global'); staticData.postViewingActions ??= {}; const now = Date.now(); const actions = []; const viewings = $json.data.viewings ?? []; for (const viewing of viewings) { const endsAt = Date.parse(viewing.ends_at ?? viewing.scheduled_at); if (!Number.isFinite(endsAt) || endsAt > now) { continue; } if (!['confirmed', 'awaiting_confirmation'].includes(viewing.status)) { continue; } const noShow = viewing.status !== 'confirmed'; const key = viewing.id + ':' + (noShow ? 'no_show' : 'completed'); if (staticData.postViewingActions[key]) { continue; } staticData.postViewingActions[key] = new Date().toISOString(); actions.push({ viewing_id: viewing.id, lead_id: viewing.lead_id, no_show: noShow }); } return actions.map((action) => ({ json: action }));"
       }
     },
     {
@@ -89,7 +89,7 @@
         "url": "={{($vars.AI_REALTOR_APP_URL || 'https://TODO_APP_BASE_URL') + '/api/ai/reply'}}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ { lead_id: $json.viewing.lead_id, message: $json.viewing.status === 'no_show' ? 'Клиент не пришел на показ. Подготовь короткий корректный follow-up и предложи новый слот только при интересе.' : 'Показ завершен. Подготовь короткий follow-up: поблагодари, спроси впечатления и следующий шаг.', has_phone: true } }}",
+        "jsonBody": "={{ { lead_id: $json.data.viewing.lead_id, message: $json.data.viewing.status === 'no_show' ? 'Клиент не пришел на показ. Подготовь короткий корректный follow-up и предложи новый слот только при интересе.' : 'Показ завершен. Подготовь короткий follow-up: поблагодари, спроси впечатления и следующий шаг.', has_phone: true } }}",
         "options": {}
       },
       "credentials": {

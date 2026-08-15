@@ -53,7 +53,7 @@
       "typeVersion": 2,
       "position": [820, 0],
       "parameters": {
-        "jsCode": "const input = $node['Normalize scheduling request'].json; const leads = $json.leads ?? []; const lead = leads.find((item) => item.id === input.lead_id); if (!lead) { throw new Error('Lead not found: ' + input.lead_id); } return [{ json: { ...input, lead, property_id: lead.property_id ?? input.property_id, has_phone: Boolean(lead.phone) } }];"
+        "jsCode": "const input = $node['Normalize scheduling request'].json; const leads = $json.data.leads ?? []; const lead = leads.find((item) => item.id === input.lead_id); if (!lead) { throw new Error('Lead not found: ' + input.lead_id); } return [{ json: { ...input, lead, property_id: lead.property_id ?? input.property_id, has_phone: Boolean(lead.phone) } }];"
       }
     },
     {
