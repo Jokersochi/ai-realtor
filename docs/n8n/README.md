@@ -2,6 +2,23 @@
 
 Файлы в `n8n/workflows/*.json` — importable workflow JSON для n8n. Они не содержат рабочих секретов: URL приложения и credentials задаются в n8n отдельно для staging и prod.
 
+## Canonical API contract
+
+Единственный контракт маршрутов, авторизации, тел запросов, ответов и кодов ошибок:
+
+- [`docs/api/openapi.yaml`](../api/openapi.yaml)
+
+Все JSON-ответы API обёрнуты стандартно:
+
+- успех: `{ "data": ..., "request_id": "uuid" }`;
+- ошибка: `{ "error": "code", "message": "...", "details": ..., "request_id": "uuid" }`.
+
+Поэтому n8n должен читать данные только из `$json.data`: например,
+`$json.data.leads`, `$json.data.viewings`, `$json.data.metrics`,
+`$json.data.viewing` и `$json.data.reply`. Любое изменение маршрута,
+метода или auth-режима должно сначала попасть в OpenAPI и пройти CI-проверку
+`route.ts ↔ paths/methods/auth`.
+
 ## Workflows
 
 - `inbound-lead.json`: provider webhook -> normalize payload -> `POST /api/leads/inbound` -> response to provider.
