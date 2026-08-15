@@ -23,6 +23,14 @@ jobs:
       - name: Validate migration runner
         run: node --check packages/db/scripts/migrate.mjs
 
+      - name: Lint canonical OpenAPI contract
+        run: npx --yes @redocly/cli@1.34.18 lint --config redocly.yaml docs/api/openapi.yaml
+
+      - name: Check OpenAPI route and auth drift
+        run: |
+          npx --yes @redocly/cli@1.34.18 bundle --config redocly.yaml docs/api/openapi.yaml --output=/tmp/ai-realtor-openapi.json
+          node scripts/validate-openapi-routes.mjs /tmp/ai-realtor-openapi.json
+
       - name: Typecheck
         run: npm run typecheck
 
