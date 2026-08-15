@@ -53,7 +53,7 @@
         "url": "={{($vars.AI_REALTOR_APP_URL || 'https://TODO_APP_BASE_URL') + '/api/owner/daily-summary'}}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ { metrics_snapshot: $json.metrics ?? null } }}",
+        "jsonBody": "={{ { metrics_snapshot: $json.data.metrics ?? null } }}",
         "options": {}
       },
       "credentials": {
