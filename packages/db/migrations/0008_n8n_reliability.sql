@@ -84,12 +84,12 @@ alter table public.lead_messages
 alter table public.outbound_messages
   add column if not exists idempotency_key text;
 
+-- PostgreSQL UNIQUE indexes allow multiple NULL values. Keeping these indexes
+-- non-partial lets PostgREST/Supabase use ON CONFLICT(idempotency_key) safely.
 create unique index if not exists idx_lead_messages_idempotency_key_unique
-  on public.lead_messages(idempotency_key)
-  where idempotency_key is not null;
+  on public.lead_messages(idempotency_key);
 create unique index if not exists idx_outbound_messages_idempotency_key_unique
-  on public.outbound_messages(idempotency_key)
-  where idempotency_key is not null;
+  on public.outbound_messages(idempotency_key);
 
 -- Do not silently destroy or merge existing business records. If a deployment
 -- already contains duplicate viewing business keys, stop and require an explicit
