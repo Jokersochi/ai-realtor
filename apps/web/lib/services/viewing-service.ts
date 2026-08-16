@@ -66,19 +66,58 @@ export async function cancelViewing(sb: SupabaseClient, id: string) {
 }
 
 export async function completeViewing(sb: SupabaseClient, id: string, noShow: boolean) {
+  const targetStatus = noShow ? "no_show" : "completed";
+  const current = await sb
+    .from("viewings")
+    .select("id, lead_id, status")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (current.error || !current.data) {
+    return { data: null, error: current.error ?? new Error("viewing_not_found"), no_show_count: null };
+  }
+
+  if (current.data.status === targetStatus) {
+    const lead = await sb.from("leads").select("no_show_count").eq("id", current.data.lead_id).single();
+    return { data: current.data, error: null, no_show_count: lead.data?.no_show_count ?? 0 };
+  }
+
+  if (["completed", "no_show", "cancelled"].includes(current.data.status)) {
+    return { data: null, error: new Error("viewing_terminal_state_conflict"), no_show_count: null };
+  }
+
+  // The status predicate makes the transition first-writer-wins. PostgreSQL
+  // re-checks the WHERE clause after a concurrent row lock is released, so a
+  // second completion request cannot win the same transition.
   const result = await sb
     .from("viewings")
     .update({
-      status: noShow ? "no_show" : "completed",
+      status: targetStatus,
       no_show_flag: noShow,
       completed_at: noShow ? null : new Date().toISOString(),
       confirmation_status: noShow ? "missed" : "completed",
     })
     .eq("id", id)
+    .eq("status", current.data.status)
     .select()
-    .single();
+    .maybeSingle();
 
-  if (result.error || !result.data) return { ...result, no_show_count: null };
+  if (result.error) return { ...result, no_show_count: null };
+
+  if (!result.data) {
+    const latest = await sb
+      .from("viewings")
+      .select("id, lead_id, status")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (latest.error || !latest.data || latest.data.status !== targetStatus) {
+      return { data: null, error: latest.error ?? new Error("viewing_terminal_state_conflict"), no_show_count: null };
+    }
+
+    const lead = await sb.from("leads").select("no_show_count").eq("id", latest.data.lead_id).single();
+    return { data: latest.data, error: null, no_show_count: lead.data?.no_show_count ?? 0 };
+  }
 
   const lead = await sb.from("leads").select("no_show_count").eq("id", result.data.lead_id).single();
   const nextNoShowCount = noShow ? (lead.data?.no_show_count ?? 0) + 1 : 0;
