@@ -1,0 +1,40 @@
+name: Patch Issue 35 OpenAPI
+
+on:
+  push:
+    branches:
+      - agent/issue-35-failure-sink
+    paths:
+      - scripts/patch-openapi-issue35.mjs
+      - .github/workflows/patch-openapi-issue35.yml
+
+permissions:
+  contents: write
+
+jobs:
+  patch-openapi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: agent/issue-35-failure-sink
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: node scripts/patch-openapi-issue35.mjs
+      - run: npx @redocly/cli lint docs/api/openapi.yaml
+      - name: Commit patched contract
+        shell: bash
+        run: |
+          if git diff --quiet -- docs/api/openapi.yaml; then
+            echo "OpenAPI already patched."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/api/openapi.yaml
+          git commit -m "docs: add issue 35 reliability API contract"
+          git push origin HEAD:agent/issue-35-failure-sink
