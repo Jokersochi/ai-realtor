@@ -5,8 +5,6 @@ import { correlationContext } from "@/lib/correlation";
 import { jsonError, jsonOk, validationError } from "@/lib/http";
 import { requireUserForRequest, serviceClient } from "@/lib/supabase-server";
 
-const statusUpdateSchema = deadLetterStatusSchema.exclude(["pending"]).or(deadLetterStatusSchema.extract(["pending"]));
-
 type RouteContext = { params: Promise<{ id: string }> };
 
 export async function PATCH(req: NextRequest, { params }: RouteContext) {
@@ -16,7 +14,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
   const { id } = await params;
 
   const body = await req.json().catch(() => null);
-  const parsed = statusUpdateSchema.safeParse(body?.status);
+  const parsed = deadLetterStatusSchema.safeParse(body?.status);
   if (!parsed.success) return validationError(parsed.error, correlation.correlationId);
   const nextStatus = parsed.data;
 
