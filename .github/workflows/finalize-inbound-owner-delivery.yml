@@ -1,0 +1,39 @@
+name: Finalize inbound owner delivery idempotency
+
+on:
+  push:
+    branches:
+      - agent/issue-35-delivery-idempotency
+    paths:
+      - .github/workflows/finalize-inbound-owner-delivery.yml
+
+permissions:
+  contents: write
+
+jobs:
+  finalize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: agent/issue-35-delivery-idempotency
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: node scripts/finalize-inbound-owner-delivery.mjs
+      - run: npm run typecheck
+      - run: npx vitest run tests/outbound-idempotency.test.ts tests/idempotency.test.ts
+      - name: Commit fix and remove temporary tooling
+        shell: bash
+        run: |
+          rm -f \
+            scripts/finalize-inbound-owner-delivery.mjs \
+            .github/workflows/finalize-inbound-owner-delivery.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "feat: make owner escalation delivery idempotent"
+          git push origin HEAD:agent/issue-35-delivery-idempotency
