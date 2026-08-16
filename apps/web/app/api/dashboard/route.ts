@@ -1,10 +1,12 @@
 import { NextRequest } from "next/server";
 import type { DashboardMetrics } from "@ai-realtor/shared";
 import { PILOT_PROPERTY_ID } from "@ai-realtor/shared";
+import { correlationContext } from "@/lib/correlation";
 import { jsonOk } from "@/lib/http";
 import { requireUserOrAutomation } from "@/lib/supabase-server";
 
 export async function GET(req: NextRequest) {
+  const correlation = correlationContext(req);
   const auth = await requireUserOrAutomation(req);
   if (auth.response) return auth.response;
   const sb = auth.sb;
@@ -52,7 +54,7 @@ export async function GET(req: NextRequest) {
     ],
   };
 
-  return jsonOk({ metrics });
+  return jsonOk({ metrics }, 200, correlation.correlationId);
 }
 
 function scopedCount<T extends { eq: (column: string, value: string) => T }>(query: T, propertyId: string | null) {
