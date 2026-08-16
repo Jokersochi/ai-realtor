@@ -171,7 +171,7 @@ export const automationRunSchema = z.object({
 });
 
 export const n8nFailureSchema = z.object({
-  owner_id: z.string().uuid().optional(),
+  owner_id: z.string().uuid().nullable().optional(),
   environment: z.enum(["development", "test", "staging", "production"]),
   workflow_id: safeOpsToken,
   workflow_name: safeOpsToken,
