@@ -9,6 +9,7 @@ import {
   failIdempotency,
   hashIdempotencyRequest,
   readIdempotencyKey,
+  viewingCreateIdempotencyKey,
 } from "@/lib/idempotency";
 import { suggestViewingSlots } from "@/lib/schedule";
 import { createViewing, listViewings } from "@/lib/services/viewing-service";
@@ -51,6 +52,17 @@ export async function POST(req: NextRequest) {
     const header = readIdempotencyKey(req);
     if (!header.ok) {
       return jsonError(header.code, 400, undefined, header.code, correlation.correlationId);
+    }
+
+    const expectedKey = viewingCreateIdempotencyKey(parsed.data.lead_id, parsed.data.scheduled_at);
+    if (header.key !== expectedKey) {
+      return jsonError(
+        "idempotency_key_mismatch",
+        409,
+        { expected: expectedKey },
+        "Viewing Idempotency-Key must match lead_id and scheduled_at.",
+        correlation.correlationId,
+      );
     }
 
     const requestHash = hashIdempotencyRequest("viewing.create", parsed.data);
