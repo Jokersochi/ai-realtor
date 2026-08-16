@@ -60,4 +60,29 @@ describe("database migrations", () => {
     expect(createdTables.size).toBeGreaterThan(0);
     expect(tablesWithoutRls).toEqual([]);
   });
+
+  it("defines the issue #35 DLQ and durable idempotency primitives", () => {
+    const migration = readMigrations().find(({ file }) => file === "0008_n8n_reliability.sql");
+    expect(migration).toBeDefined();
+
+    const sql = stripLineComments(migration?.sql ?? "");
+    expect(sql).toContain("create table if not exists public.automation_dead_letters");
+    expect(sql).toContain("create table if not exists public.automation_idempotency_keys");
+    expect(sql).toContain("create unique index if not exists idx_automation_dead_letters_dedupe_key");
+    expect(sql).toContain("create unique index if not exists idx_lead_messages_idempotency_key_unique");
+    expect(sql).toContain("create unique index if not exists idx_outbound_messages_idempotency_key_unique");
+    expect(sql).toContain("create unique index if not exists idx_viewings_lead_scheduled_unique");
+    expect(sql).toContain("create or replace function public.cleanup_automation_reliability_rows()");
+    expect(sql).toContain("grant execute on function public.cleanup_automation_reliability_rows() to service_role");
+  });
+
+  it("keeps reliability writes service-role-only while allowing owner DLQ reads", () => {
+    const migration = readMigrations().find(({ file }) => file === "0008_n8n_reliability.sql");
+    const sql = stripLineComments(migration?.sql ?? "");
+
+    expect(sql).toContain("create policy automation_dead_letters_owner_read");
+    expect(sql).toContain("using (owner_id = auth.uid())");
+    expect(sql).not.toMatch(/create\s+policy\s+\w+\s+on\s+public\.automation_dead_letters\s+for\s+(insert|update|all)/i);
+    expect(sql).not.toMatch(/create\s+policy\s+\w+\s+on\s+public\.automation_idempotency_keys\s+for\s+(insert|update|all)/i);
+  });
 });
