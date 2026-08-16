@@ -3,6 +3,13 @@ import { PILOT_PROPERTY_ID, viewingCreateSchema } from "@ai-realtor/shared";
 import { audit } from "@/lib/audit";
 import { correlationContext } from "@/lib/correlation";
 import { jsonError, jsonOk, validationError } from "@/lib/http";
+import {
+  acquireIdempotency,
+  completeIdempotency,
+  failIdempotency,
+  hashIdempotencyRequest,
+  readIdempotencyKey,
+} from "@/lib/idempotency";
 import { suggestViewingSlots } from "@/lib/schedule";
 import { createViewing, listViewings } from "@/lib/services/viewing-service";
 import { requireUserOrAutomation } from "@/lib/supabase-server";
@@ -39,12 +46,80 @@ export async function POST(req: NextRequest) {
   const parsed = viewingCreateSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return validationError(parsed.error, correlation.correlationId);
 
+  let idempotency: { key: string; requestHash: string } | null = null;
+  if (auth.mode === "automation") {
+    const header = readIdempotencyKey(req);
+    if (!header.ok) {
+      return jsonError(header.code, 400, undefined, header.code, correlation.correlationId);
+    }
+
+    const requestHash = hashIdempotencyRequest("viewing.create", parsed.data);
+    const acquired = await acquireIdempotency(auth.sb, {
+      key: header.key,
+      operation: "viewing.create",
+      requestHash,
+    });
+
+    if (acquired.state === "cached") {
+      return jsonOk(acquired.response, acquired.status, correlation.correlationId);
+    }
+    if (acquired.state === "conflict") {
+      return jsonError(
+        "idempotency_conflict",
+        409,
+        undefined,
+        "Idempotency-Key was already used with a different request.",
+        correlation.correlationId,
+      );
+    }
+    if (acquired.state === "processing") {
+      return jsonError(
+        "idempotency_in_progress",
+        409,
+        undefined,
+        "An identical request is already being processed.",
+        correlation.correlationId,
+      );
+    }
+    idempotency = { key: acquired.key, requestHash: acquired.requestHash };
+  }
+
   const { data, error } = await createViewing(auth.sb, parsed.data);
   if (error) {
+    if (idempotency) {
+      await failIdempotency(auth.sb, {
+        ...idempotency,
+        errorCode: "viewing_create_failed",
+      });
+    }
     return jsonError("viewing_create_failed", 422, error.message, "Failed to create viewing.", correlation.correlationId);
   }
   if (!data) {
+    if (idempotency) {
+      await failIdempotency(auth.sb, {
+        ...idempotency,
+        errorCode: "viewing_create_failed",
+      });
+    }
     return jsonError("viewing_create_failed", 422, undefined, "viewing_create_failed", correlation.correlationId);
+  }
+
+  const responseData = { viewing: data };
+  if (idempotency) {
+    const completion = await completeIdempotency(auth.sb, {
+      ...idempotency,
+      response: responseData,
+      status: 201,
+    });
+    if (completion.error) {
+      return jsonError(
+        "idempotency_persist_failed",
+        500,
+        completion.error.message,
+        "Viewing was created but the idempotency result could not be persisted.",
+        correlation.correlationId,
+      );
+    }
   }
 
   await audit("viewing", data.id, "viewing.created", {
@@ -54,7 +129,8 @@ export async function POST(req: NextRequest) {
     actor: auth.mode,
     correlation_id: correlation.correlationId,
     n8n_execution_id: correlation.n8nExecutionId,
+    idempotency_key: idempotency?.key ?? null,
   });
 
-  return jsonOk({ viewing: data }, 201, correlation.correlationId);
+  return jsonOk(responseData, 201, correlation.correlationId);
 }
