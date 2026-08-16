@@ -1,0 +1,41 @@
+name: Finalize n8n replay targets
+
+on:
+  push:
+    branches:
+      - agent/issue-35-n8n-retry
+    paths:
+      - .github/workflows/finalize-n8n-replay-targets.yml
+
+permissions:
+  contents: write
+
+jobs:
+  finalize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: agent/issue-35-n8n-retry
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: node scripts/finalize-n8n-replay-targets.mjs
+      - run: npx vitest run tests/n8n-workflows.test.ts
+      - name: Commit fix and remove one-shot tooling
+        shell: bash
+        run: |
+          rm -f \
+            scripts/finalize-n8n-replay-targets.mjs \
+            .github/workflows/finalize-n8n-replay-targets.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git commit -m "fix: preserve exact GET replay targets"
+          git push origin HEAD:agent/issue-35-n8n-retry
