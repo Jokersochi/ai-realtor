@@ -1,0 +1,43 @@
+name: Finalize Issue 35 OpenAPI
+
+on:
+  push:
+    branches:
+      - agent/issue-35-failure-sink
+    paths:
+      - .github/workflows/finalize-openapi-issue35.yml
+
+permissions:
+  contents: write
+
+jobs:
+  finalize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: agent/issue-35-failure-sink
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: node scripts/finalize-openapi-issue35.mjs
+      - run: npx @redocly/cli lint docs/api/openapi.yaml
+      - run: node scripts/validate-openapi-routes.mjs
+      - name: Commit final contract and remove temporary tooling
+        shell: bash
+        run: |
+          rm -f \
+            scripts/patch-openapi-issue35.mjs \
+            scripts/finalize-openapi-issue35.mjs \
+            redocly-issue35.txt \
+            .github/workflows/patch-openapi-issue35.yml \
+            .github/workflows/patch-openapi-issue35-v2.yml \
+            .github/workflows/finalize-openapi-issue35.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "docs: finalize issue 35 reliability API contract"
+          git push origin HEAD:agent/issue-35-failure-sink
