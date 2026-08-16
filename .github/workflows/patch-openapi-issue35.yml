@@ -29,16 +29,16 @@ jobs:
         shell: bash
         run: |
           set +e
-          npx @redocly/cli lint docs/api/openapi.yaml > redocly-issue35.log 2>&1
+          npx @redocly/cli lint docs/api/openapi.yaml > redocly-issue35.txt 2>&1
           status=$?
-          echo "REDOCLY_STATUS=$status" >> redocly-issue35.log
+          echo "REDOCLY_STATUS=$status" >> redocly-issue35.txt
           exit 0
       - name: Commit generated contract and lint diagnostics
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/api/openapi.yaml redocly-issue35.log
+          git add docs/api/openapi.yaml redocly-issue35.txt
           if git diff --cached --quiet; then
             echo "No patch changes."
             exit 0
