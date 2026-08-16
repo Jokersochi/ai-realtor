@@ -9,6 +9,7 @@ import {
   failIdempotency,
   hashIdempotencyRequest,
   readIdempotencyKey,
+  viewingCancelIdempotencyKey,
 } from "@/lib/idempotency";
 import { cancelViewing } from "@/lib/services/viewing-service";
 import { requireUserOrAutomation } from "@/lib/supabase-server";
@@ -28,6 +29,17 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
   if (auth.mode === "automation") {
     const header = readIdempotencyKey(req);
     if (!header.ok) return jsonError(header.code, 400, undefined, header.code, correlation.correlationId);
+
+    const expectedKey = viewingCancelIdempotencyKey(id);
+    if (header.key !== expectedKey) {
+      return jsonError(
+        "idempotency_key_mismatch",
+        409,
+        { expected: expectedKey },
+        "Viewing cancellation Idempotency-Key must match viewing_id.",
+        correlation.correlationId,
+      );
+    }
 
     const requestHash = hashIdempotencyRequest("viewing.cancel", {
       viewing_id: id,
