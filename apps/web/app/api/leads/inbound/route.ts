@@ -354,7 +354,9 @@ export async function POST(req: NextRequest) {
       owner_next_action: "Проверить горячий лид и быть готовым подтвердить показ или документы.",
       urgency: "high",
     };
-    owner_delivery = await sendOwnerSummaryBoth(sb, summary);
+    owner_delivery = await sendOwnerSummaryBoth(sb, summary, {
+      idempotencyPrefix: `${header.key}:owner-escalation`,
+    });
   }
 
   const responseData = {
