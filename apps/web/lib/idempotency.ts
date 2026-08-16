@@ -28,6 +28,18 @@ export function hashIdempotencyRequest(operation: string, payload: unknown): str
     .digest("hex");
 }
 
+export function viewingCreateIdempotencyKey(leadId: string, scheduledAt: string) {
+  return `viewing:${leadId}:${scheduledAt}`;
+}
+
+export function viewingCancelIdempotencyKey(viewingId: string) {
+  return `viewing:${viewingId}:cancel`;
+}
+
+export function viewingCompleteIdempotencyKey(viewingId: string, noShow: boolean) {
+  return `viewing:${viewingId}:complete:${noShow}`;
+}
+
 export async function acquireIdempotency(
   sb: SupabaseClient,
   input: { key: string; operation: string; requestHash: string; ownerId?: string | null },
@@ -124,7 +136,7 @@ async function resolveExisting(
 
   const isStale = Date.now() - Date.parse(row.updated_at) >= PROCESSING_STALE_MS;
   if (row.status === "failed" || isStale) {
-    let query = sb
+    const reclaimed = await sb
       .from("automation_idempotency_keys")
       .update({
         status: "processing",
@@ -139,7 +151,6 @@ async function resolveExisting(
       .select("key")
       .maybeSingle();
 
-    const reclaimed = await query;
     if (!reclaimed.error && reclaimed.data) {
       return { state: "acquired", key: input.key, requestHash: input.requestHash };
     }
@@ -150,7 +161,9 @@ async function resolveExisting(
 }
 
 function stableJson(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (value === undefined) return "null";
+  if (value === null) return "null";
+  if (typeof value !== "object") return JSON.stringify(value) ?? "null";
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
 
   const record = value as Record<string, unknown>;
