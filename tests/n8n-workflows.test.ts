@@ -139,13 +139,14 @@ describe("n8n workflows", () => {
 
   it("contains an explicit transient-only retry classifier and terminal DLQ branch", () => {
     const offenders = readWorkflows().flatMap(({ file, source, workflow }) => {
+      const compact = source.replace(/\s+/g, "");
       const hasRetryClassifier =
-        source.includes("transportError") &&
-        source.includes("status === 429") &&
-        source.includes("status >= 500") &&
-        source.includes("can_retry") &&
-        source.includes("_attempt < 3") &&
-        source.includes("retry_after_seconds");
+        compact.includes("transportError") &&
+        compact.includes("status===429") &&
+        compact.includes("status>=500") &&
+        compact.includes("can_retry") &&
+        compact.includes("_attempt<3") &&
+        compact.includes("retry_after_seconds");
       const hasDlq = source.includes("/api/ops/n8n-failures");
       const hasStopAndError = (workflow.nodes ?? []).some(
         (node) => node.type === "n8n-nodes-base.stopAndError",
