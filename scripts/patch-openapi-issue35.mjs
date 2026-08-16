@@ -1,12 +1,9 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 
 const file = new URL("../docs/api/openapi.yaml", import.meta.url);
-let source = readFileSync(file, "utf8");
-
-if (source.includes("  /api/ops/n8n-failures:\n")) {
-  console.log("Issue #35 OpenAPI paths already present.");
-  process.exit(0);
-}
+const baseRef = "origin/agent/issue-35-idempotency";
+let source = execFileSync("git", ["show", `${baseRef}:docs/api/openapi.yaml`], { encoding: "utf8" });
 
 const marker = "components:\n";
 if (!source.includes(marker)) throw new Error("OpenAPI components marker not found");
@@ -18,7 +15,7 @@ const paths = `  /api/ops/n8n-failures:
       operationId: createN8nDeadLetter
       x-auth-modes: [automation]
       security:
-        - AutomationSecret: []
+        - automationSecret: []
       parameters:
         - in: header
           name: x-correlation-id
@@ -180,7 +177,7 @@ const paths = `  /api/ops/n8n-failures:
       x-auth-modes: [owner]
       x-owner-same-origin-required: true
       security:
-        - BearerAuth: []
+        - ownerSession: []
       parameters:
         - in: path
           name: id
@@ -271,7 +268,7 @@ const paths = `  /api/ops/n8n-failures:
                 $ref: '#/components/schemas/ErrorEnvelope'
 `;
 
-source = source.replace(marker, `${paths}${marker}`);
+source = source.replace(marker, () => `${paths}${marker}`);
 source = source.replace(/version: 0\.1\.0-draft\.\d+/, "version: 0.1.0-draft.43");
 writeFileSync(file, source);
-console.log("Patched docs/api/openapi.yaml for issue #35.");
+console.log("Restored and patched docs/api/openapi.yaml for issue #35.");
