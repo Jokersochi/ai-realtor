@@ -108,7 +108,9 @@ export async function POST(req: NextRequest) {
 
   const { data: automationRun } = await sb.from("automation_runs").insert(run.data).select().single();
   const summary = await buildDailyOwnerSummary(sb, { propertyId });
-  const delivery = await sendOwnerSummaryBoth(sb, summary);
+  const delivery = await sendOwnerSummaryBoth(sb, summary, {
+    idempotencyPrefix: `${header.key}:owner-summary`,
+  });
 
   if (automationRun) {
     await sb
