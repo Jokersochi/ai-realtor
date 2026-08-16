@@ -112,6 +112,30 @@ export async function POST(req: NextRequest) {
     idempotencyPrefix: `${header.key}:owner-summary`,
   });
 
+  if (!delivery.telegram.ok) {
+    if (automationRun) {
+      await sb
+        .from("automation_runs")
+        .update({
+          status: "failed",
+          error_message: "telegram_delivery_failed",
+          finished_at: new Date().toISOString(),
+        })
+        .eq("id", automationRun.id);
+    }
+    await failIdempotency(sb, {
+      ...idempotency,
+      errorCode: "telegram_delivery_failed",
+    });
+    return jsonError(
+      "telegram_delivery_failed",
+      502,
+      undefined,
+      "Telegram owner summary delivery failed.",
+      correlation.correlationId,
+    );
+  }
+
   if (automationRun) {
     await sb
       .from("automation_runs")
