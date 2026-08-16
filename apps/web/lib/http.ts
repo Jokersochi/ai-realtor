@@ -1,37 +1,59 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
+import { correlationContext, correlationHeaders } from "./correlation";
 
 export function requestId(): string {
   return crypto.randomUUID();
 }
 
-export function jsonOk<T>(data: T, status = 200) {
+export function jsonOk<T>(data: T, status = 200, correlationId?: string) {
   return NextResponse.json(
     { data, request_id: requestId() },
-    { status, headers: { "Cache-Control": "no-store" } },
+    {
+      status,
+      headers: {
+        "Cache-Control": "no-store",
+        ...(correlationId ? correlationHeaders(correlationId) : {}),
+      },
+    },
   );
 }
 
-export function jsonError(error: string, status = 400, details?: unknown, message = error) {
+export function jsonError(error: string, status = 400, details?: unknown, message = error, correlationId?: string) {
   return NextResponse.json(
     { error, message, details, request_id: requestId() },
-    { status, headers: { "Cache-Control": "no-store" } },
+    {
+      status,
+      headers: {
+        "Cache-Control": "no-store",
+        ...(correlationId ? correlationHeaders(correlationId) : {}),
+      },
+    },
   );
 }
 
-export function validationError(error: ZodError) {
-  return jsonError("validation_error", 400, error.flatten(), "Request validation failed.");
+export function validationError(error: ZodError, correlationId?: string) {
+  return jsonError("validation_error", 400, error.flatten(), "Request validation failed.", correlationId);
 }
 
 export function requireAutomationSecret(req: NextRequest) {
+  const { correlationId } = correlationContext(req);
   const expected = process.env.N8N_WEBHOOK_SECRET;
   const allowLocalBypass = process.env.ALLOW_UNAUTH_WEBHOOKS === "true" && process.env.NODE_ENV !== "production";
   if (!expected && allowLocalBypass) return null;
-  if (!expected) return jsonError("automation_secret_not_configured", 503, undefined, "N8N_WEBHOOK_SECRET is required.");
+  if (!expected) {
+    return jsonError(
+      "automation_secret_not_configured",
+      503,
+      undefined,
+      "N8N_WEBHOOK_SECRET is required.",
+      correlationId,
+    );
+  }
 
   const actual = req.headers.get("x-ai-realtor-secret");
   if (actual !== expected) {
-    return jsonError("forbidden", 403, undefined, "Invalid automation webhook secret.");
+    return jsonError("forbidden", 403, undefined, "Invalid automation webhook secret.", correlationId);
   }
   return null;
 }
