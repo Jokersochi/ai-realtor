@@ -1,0 +1,60 @@
+name: Sync Issue 35 stack
+
+on:
+  push:
+    branches:
+      - agent/issue-35-delivery-idempotency
+    paths:
+      - .github/workflows/sync-issue35-stack.yml
+
+permissions:
+  contents: write
+
+jobs:
+  sync-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: agent/issue-35-delivery-idempotency
+          fetch-depth: 0
+      - name: Fetch lower reliability branches
+        run: |
+          git fetch origin agent/issue-35-failure-sink agent/issue-35-n8n-retry
+      - name: Carry forward final lower-stack files
+        shell: bash
+        run: |
+          git checkout origin/agent/issue-35-failure-sink -- \
+            docs/api/openapi.yaml \
+            'apps/web/app/api/ops/dead-letters/[id]/route.ts' \
+            apps/web/app/api/ops/n8n-failures/route.ts \
+            apps/web/lib/dlq-crypto.ts \
+            apps/web/lib/n8n-failure.ts \
+            tests/dlq-crypto.test.ts \
+            tests/n8n-failure.test.ts
+          git checkout origin/agent/issue-35-n8n-retry -- \
+            n8n/workflows \
+            tests/n8n-workflows.test.ts \
+            packages/shared/src/schemas.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx @redocly/cli lint docs/api/openapi.yaml
+      - run: node scripts/validate-openapi-routes.mjs
+      - run: npm run typecheck
+      - run: npx vitest run tests/n8n-workflows.test.ts tests/idempotency.test.ts tests/dlq-crypto.test.ts tests/n8n-failure.test.ts tests/outbound-idempotency.test.ts tests/viewing-service.test.ts
+      - name: Commit synchronized stack and remove one-shot workflow
+        shell: bash
+        run: |
+          rm -f .github/workflows/sync-issue35-stack.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Stack already synchronized."
+            exit 0
+          fi
+          git commit -m "chore: synchronize issue 35 reliability stack"
+          git push origin HEAD:agent/issue-35-delivery-idempotency

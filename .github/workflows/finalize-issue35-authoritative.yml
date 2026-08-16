@@ -1,0 +1,159 @@
+name: Finalize Issue 35 authoritative gate
+
+on:
+  push:
+    branches:
+      - agent/issue-35-delivery-idempotency
+    paths:
+      - .github/workflows/finalize-issue35-authoritative.yml
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  finalize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: agent/issue-35-delivery-idempotency
+          fetch-depth: 0
+      - name: Start from latest remote head and fetch lower stack
+        shell: bash
+        run: |
+          git fetch origin \
+            agent/issue-35-delivery-idempotency \
+            agent/issue-35-failure-sink \
+            agent/issue-35-n8n-retry
+          git reset --hard origin/agent/issue-35-delivery-idempotency
+      - name: Require finalized lower-stack prerequisites
+        shell: bash
+        run: |
+          git show origin/agent/issue-35-failure-sink:docs/api/openapi.yaml | grep -q '/api/ops/n8n-failures:'
+          git show origin/agent/issue-35-failure-sink:docs/api/openapi.yaml | grep -q '/api/ops/dead-letters/{id}:'
+          ! git show origin/agent/issue-35-failure-sink:docs/api/openapi.yaml | grep -q '/api/ops/dead-letters/{dead_letter_id}:'
+          git show origin/agent/issue-35-n8n-retry:n8n/workflows/daily-report.json | grep -q 'dashboard?property_id='
+          git show origin/agent/issue-35-n8n-retry:n8n/workflows/reminders.json | grep -q 'viewings?property_id='
+          ! git show origin/agent/issue-35-n8n-retry:tests/n8n-workflows.test.ts | grep -q 'Record<string, any>'
+      - name: Synchronize validated lower-stack files
+        shell: bash
+        run: |
+          git checkout origin/agent/issue-35-failure-sink -- \
+            docs/api/openapi.yaml \
+            'apps/web/app/api/ops/dead-letters/[id]/route.ts' \
+            apps/web/app/api/ops/n8n-failures/route.ts \
+            apps/web/lib/dlq-crypto.ts \
+            apps/web/lib/n8n-failure.ts \
+            tests/dlq-crypto.test.ts \
+            tests/n8n-failure.test.ts
+          git checkout origin/agent/issue-35-n8n-retry -- \
+            n8n/workflows \
+            tests/n8n-workflows.test.ts \
+            packages/shared/src/schemas.ts
+      - name: Apply top-stack safety invariants idempotently
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+
+          const idPath = 'apps/web/lib/idempotency.ts';
+          let id = fs.readFileSync(idPath, 'utf8');
+          id = id.replace('const PROCESSING_STALE_MS = 60_000;\n', '');
+          id = id.replace(
+            '  const isStale = Date.now() - Date.parse(row.updated_at) >= PROCESSING_STALE_MS;\n  if (row.status === "failed" || isStale) {',
+            '  if (row.status === "failed") {'
+          );
+          if (id.includes('PROCESSING_STALE_MS') || id.includes('|| isStale')) throw new Error('Unsafe processing-key reclaim remains');
+          fs.writeFileSync(idPath, id);
+
+          const inboundPath = 'apps/web/app/api/leads/inbound/route.ts';
+          let inbound = fs.readFileSync(inboundPath, 'utf8');
+          const oldEscalation = 'owner_delivery = await sendOwnerSummaryBoth(sb, summary);';
+          const safeEscalation = 'owner_delivery = await sendOwnerSummaryBoth(sb, summary, {\n      idempotencyPrefix: `${header.key}:owner-escalation`,\n    });';
+          if (inbound.includes(oldEscalation)) inbound = inbound.replace(oldEscalation, safeEscalation);
+          if (!inbound.includes('idempotencyPrefix: `${header.key}:owner-escalation`')) throw new Error('Inbound owner delivery claim missing');
+          fs.writeFileSync(inboundPath, inbound);
+
+          const dailyPath = 'apps/web/app/api/owner/daily-summary/route.ts';
+          let daily = fs.readFileSync(dailyPath, 'utf8');
+          const deliveryNeedle = '  const delivery = await sendOwnerSummaryBoth(sb, summary, {\n    idempotencyPrefix: `${header.key}:owner-summary`,\n  });\n\n  if (automationRun) {';
+          const deliveryReplacement = '  const delivery = await sendOwnerSummaryBoth(sb, summary, {\n    idempotencyPrefix: `${header.key}:owner-summary`,\n  });\n\n  if (!delivery.telegram.ok) {\n    if (automationRun) {\n      await sb\n        .from("automation_runs")\n        .update({ status: "failed", error_message: "telegram_delivery_failed", finished_at: new Date().toISOString() })\n        .eq("id", automationRun.id);\n    }\n    await failIdempotency(sb, { ...idempotency, errorCode: "telegram_delivery_failed" });\n    return jsonError("telegram_delivery_failed", 502, undefined, "Telegram owner summary delivery failed.", correlation.correlationId);\n  }\n\n  if (automationRun) {';
+          if (daily.includes(deliveryNeedle)) daily = daily.replace(deliveryNeedle, deliveryReplacement);
+          if (!daily.includes('telegram_delivery_failed')) throw new Error('Daily Telegram failure is not terminal');
+          fs.writeFileSync(dailyPath, daily);
+
+          const testPath = 'tests/outbound-idempotency.test.ts';
+          let deliveryTest = fs.readFileSync(testPath, 'utf8').replaceAll('Record<string, any>', 'Record<string, unknown>');
+          if (deliveryTest.includes('Record<string, any>')) throw new Error('Explicit any remains in delivery test');
+          fs.writeFileSync(testPath, deliveryTest);
+          NODE
+      - name: Remove every temporary issue-35 workflow/script
+        shell: bash
+        run: |
+          rm -f \
+            scripts/finalize-inbound-owner-delivery.mjs \
+            scripts/finalize-processing-idempotency.mjs \
+            scripts/finalize-daily-telegram-failure.mjs \
+            .github/workflows/finalize-inbound-owner-delivery.yml \
+            .github/workflows/finalize-processing-idempotency.yml \
+            .github/workflows/finalize-daily-telegram-failure.yml \
+            .github/workflows/sync-issue35-stack.yml \
+            .github/workflows/consolidate-issue35-final.yml \
+            .github/workflows/consolidate-issue35-final-v2.yml \
+            .github/workflows/verify-issue35-final.yml \
+            .github/workflows/finalize-issue35-authoritative.yml
+      - name: Assert final reliability invariants
+        shell: bash
+        run: |
+          grep -q '/api/ops/n8n-failures:' docs/api/openapi.yaml
+          grep -q '/api/ops/dead-letters/{id}:' docs/api/openapi.yaml
+          ! grep -q '/api/ops/dead-letters/{dead_letter_id}:' docs/api/openapi.yaml
+          grep -q 'telegram_delivery_failed' apps/web/app/api/owner/daily-summary/route.ts
+          grep -q 'owner-escalation' apps/web/app/api/leads/inbound/route.ts
+          ! grep -q 'PROCESSING_STALE_MS' apps/web/lib/idempotency.ts
+          grep -q 'dashboard?property_id=' n8n/workflows/daily-report.json
+          grep -q 'viewings?property_id=' n8n/workflows/reminders.json
+          ! grep -R '\$getWorkflowStaticData' n8n/workflows
+          ! grep -R '"active":true' n8n/workflows
+          test -f tests/n8n-failure-route.test.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx @redocly/cli lint docs/api/openapi.yaml
+      - run: node scripts/validate-openapi-routes.mjs
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npx vitest run
+      - run: npm run build
+      - name: Commit the tested tree
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'Final tree already committed.'
+          else
+            git commit -m "chore: finalize verified issue 35 reliability stack"
+          fi
+          git push origin HEAD:agent/issue-35-delivery-idempotency
+          echo "VERIFIED_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Record code-gate success on issue 35
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          VERIFIED_SHA: ${{ env.VERIFIED_SHA }}
+        shell: bash
+        run: |
+          body=$(printf 'Issue #35 CODE_GATE_GREEN for `%s`: Redocly lint, strict API route/auth drift, typecheck, lint, full Vitest suite, and production build passed on the cleaned final draft stack. All five source-controlled n8n workflows remain inactive. This is code/CI evidence only; isolated staging fault-injection sign-off remains mandatory before production activation.' "$VERIFIED_SHA")
+          jq -n --arg body "$body" '{body:$body}' > /tmp/comment.json
+          curl --fail-with-body -sS -L \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/$REPOSITORY/issues/35/comments" \
+            -d @/tmp/comment.json

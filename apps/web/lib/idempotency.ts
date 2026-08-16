@@ -3,7 +3,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:/-]+$/;
 const MAX_IDEMPOTENCY_KEY_LENGTH = 512;
-const PROCESSING_STALE_MS = 60_000;
 
 export type IdempotencyAcquireResult =
   | { state: "acquired"; key: string; requestHash: string }
@@ -134,8 +133,7 @@ async function resolveExisting(
     };
   }
 
-  const isStale = Date.now() - Date.parse(row.updated_at) >= PROCESSING_STALE_MS;
-  if (row.status === "failed" || isStale) {
+  if (row.status === "failed") {
     const reclaimed = await sb
       .from("automation_idempotency_keys")
       .update({

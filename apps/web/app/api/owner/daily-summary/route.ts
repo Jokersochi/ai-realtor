@@ -108,7 +108,33 @@ export async function POST(req: NextRequest) {
 
   const { data: automationRun } = await sb.from("automation_runs").insert(run.data).select().single();
   const summary = await buildDailyOwnerSummary(sb, { propertyId });
-  const delivery = await sendOwnerSummaryBoth(sb, summary);
+  const delivery = await sendOwnerSummaryBoth(sb, summary, {
+    idempotencyPrefix: `${header.key}:owner-summary`,
+  });
+
+  if (!delivery.telegram.ok) {
+    if (automationRun) {
+      await sb
+        .from("automation_runs")
+        .update({
+          status: "failed",
+          error_message: "telegram_delivery_failed",
+          finished_at: new Date().toISOString(),
+        })
+        .eq("id", automationRun.id);
+    }
+    await failIdempotency(sb, {
+      ...idempotency,
+      errorCode: "telegram_delivery_failed",
+    });
+    return jsonError(
+      "telegram_delivery_failed",
+      502,
+      undefined,
+      "Telegram owner summary delivery failed.",
+      correlation.correlationId,
+    );
+  }
 
   if (automationRun) {
     await sb
