@@ -2,6 +2,10 @@ import { z } from "zod";
 import { RULES, normalizePhone } from "./rules";
 import { buildSlotEnd, hasRequiredSlotDuration, isAtLeastMinLeadTime, isWithinViewingWindow } from "./time";
 
+const safeOpsToken = z.string().min(1).max(160).regex(/^[A-Za-z0-9 _.:/-]+$/);
+const safeCorrelationToken = z.string().min(1).max(128).regex(/^[A-Za-z0-9._:/-]+$/);
+const safeIdempotencyToken = z.string().min(1).max(512).regex(/^[A-Za-z0-9._:/-]+$/);
+
 export const leadStatusSchema = z.enum([
   "new",
   "in_conversation",
@@ -18,6 +22,8 @@ export const leadStatusSchema = z.enum([
 export const leadTemperatureSchema = z.enum(["cold", "warm", "hot"]);
 export const viewingStatusSchema = z.enum(["requested", "awaiting_confirmation", "confirmed", "completed", "cancelled", "no_show"]);
 export const messageDirectionSchema = z.enum(["inbound", "outbound", "internal"]);
+export const deadLetterStatusSchema = z.enum(["pending", "replaying", "resolved", "discarded"]);
+export const n8nFailureClassSchema = z.enum(["network", "timeout", "rate_limit", "server", "client", "unknown"]);
 
 export const propertyPassportSchema = z.object({
   type: z.literal("apartment").optional(),
@@ -164,9 +170,31 @@ export const automationRunSchema = z.object({
   error_message: z.string().nullable().optional(),
 });
 
+export const n8nFailureSchema = z.object({
+  owner_id: z.string().uuid().nullable().optional(),
+  environment: z.enum(["development", "test", "staging", "production"]),
+  workflow_id: safeOpsToken,
+  workflow_name: safeOpsToken,
+  execution_id: safeOpsToken,
+  failed_node: safeOpsToken,
+  operation: safeOpsToken,
+  target_path: z.string().min(5).max(300).regex(/^\/api\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]+$/),
+  correlation_id: safeCorrelationToken,
+  app_request_id: z.string().uuid().nullable().optional(),
+  idempotency_key: safeIdempotencyToken.nullable().optional(),
+  failure_class: n8nFailureClassSchema,
+  http_status: z.number().int().min(100).max(599).nullable().optional(),
+  error_code: z.string().min(1).max(120).regex(/^[A-Za-z0-9._:-]+$/).nullable().optional(),
+  error_message_redacted: z.string().max(500).nullable().optional(),
+  attempt_count: z.number().int().min(1).max(3),
+  replay_payload: z.record(z.unknown()),
+});
+
 export type PropertyCreate = z.infer<typeof propertyCreateSchema>;
 export type PropertyUpdate = z.infer<typeof propertyUpdateSchema>;
 export type LeadInbound = z.infer<typeof leadInboundSchema>;
 export type ViewingCreate = z.infer<typeof viewingCreateSchema>;
 export type LeadPatch = z.infer<typeof leadPatchSchema>;
 export type OutboundMessageSend = z.infer<typeof outboundMessageSendSchema>;
+export type N8nFailurePayload = z.infer<typeof n8nFailureSchema>;
+export type DeadLetterStatus = z.infer<typeof deadLetterStatusSchema>;
