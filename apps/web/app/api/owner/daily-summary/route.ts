@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { audit } from "@/lib/audit";
+import { correlationContext } from "@/lib/correlation";
 import { jsonOk, requireAutomationSecret, validationError } from "@/lib/http";
 import { buildDailyOwnerSummary } from "@/lib/services/owner-summary-service";
 import { sendOwnerSummaryBoth } from "@/lib/services/outbound-service";
@@ -7,6 +8,7 @@ import { serviceClient } from "@/lib/supabase-server";
 import { automationRunSchema, PILOT_PROPERTY_ID } from "@ai-realtor/shared";
 
 export async function POST(req: NextRequest) {
+  const correlation = correlationContext(req);
   const secretError = requireAutomationSecret(req);
   if (secretError) return secretError;
 
@@ -27,9 +29,15 @@ export async function POST(req: NextRequest) {
     workflow_name: typeof body.workflow_name === "string" ? body.workflow_name : "daily-report",
     status: "started",
     payload_hash: typeof body.payload_hash === "string" ? body.payload_hash : null,
-    payload_json: { ...body, property_id: propertyId, owner_id: property?.owner_id ?? null },
+    payload_json: {
+      ...body,
+      property_id: propertyId,
+      owner_id: property?.owner_id ?? null,
+      correlation_id: correlation.correlationId,
+      n8n_execution_id: correlation.n8nExecutionId,
+    },
   });
-  if (!run.success) return validationError(run.error);
+  if (!run.success) return validationError(run.error, correlation.correlationId);
 
   const { data: automationRun } = await sb.from("automation_runs").insert(run.data).select().single();
   const summary = await buildDailyOwnerSummary(sb, { propertyId });
@@ -47,7 +55,9 @@ export async function POST(req: NextRequest) {
     delivery,
     automation_run_id: automationRun?.id ?? null,
     owner_id: property?.owner_id ?? null,
+    correlation_id: correlation.correlationId,
+    n8n_execution_id: correlation.n8nExecutionId,
   });
 
-  return jsonOk({ summary, delivery });
+  return jsonOk({ summary, delivery }, 200, correlation.correlationId);
 }
