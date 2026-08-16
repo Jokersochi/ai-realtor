@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: AI Realtor API
-  version: 0.1.0-draft.42
+  version: 0.1.0-draft.43
   description: |
     Canonical HTTP contract for the AI Realtor Next.js application.
 
@@ -775,6 +775,1785 @@ paths:
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
+  /api/ops/n8n-failures:
+    post:
+      tags: [Automation]
+      summary: Persist a terminal n8n failure and alert the owner
+      operationId: createN8nDeadLetter
+      x-auth-modes: [automation]
+      security:
+        - AutomationSecret: []
+      parameters:
+        - in: header
+          name: x-correlation-id
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+            pattern: '^[A-Za-z0-9._:/-]+  securitySchemes:
+    ownerSession:
+      type: apiKey
+      in: cookie
+      name: sb-<project-ref>-auth-token
+      description: |
+        Supabase SSR owner session. The deployed cookie name contains the Supabase
+        project reference and may be split into numbered cookie chunks. The server
+        validates the user and, in production, restricts access to
+        `SUPABASE_OWNER_USER_ID`.
+    automationSecret:
+      type: apiKey
+      in: header
+      name: x-ai-realtor-secret
+      description: |
+        Exact value of `N8N_WEBHOOK_SECRET`. Never place it in query strings or
+        workflow JSON. A headerless bypass exists only outside production when
+        `ALLOW_UNAUTH_WEBHOOKS=true`; it must never be enabled in production.
+
+  parameters:
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      description: Resource UUID.
+      schema:
+        type: string
+        format: uuid
+    PropertyIdQuery:
+      name: property_id
+      in: query
+      required: false
+      description: Property UUID used to scope the result. Automation requests default to the pilot property when omitted.
+      schema:
+        type: string
+        format: uuid
+    Origin:
+      name: Origin
+      in: header
+      required: false
+      description: Required for a state-changing owner-session request unless a valid same-origin `Referer` is supplied. Must equal `APP_ORIGIN`.
+      schema:
+        type: string
+        format: uri
+    Referer:
+      name: Referer
+      in: header
+      required: false
+      description: Same-origin fallback when `Origin` is absent on a state-changing owner-session request.
+      schema:
+        type: string
+        format: uri
+
+  headers:
+    NoStore:
+      description: JSON responses produced by the shared HTTP helpers are not cacheable.
+      schema:
+        type: string
+        example: no-store
+
+  responses:
+    MeSuccess:
+      description: Authenticated owner identity.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/MeResponse'
+    AgentsSuccess:
+      description: Owner agents.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AgentsResponse'
+    AgentSuccess:
+      description: Agent resource.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AgentResponse'
+    AgentPersonalitySuccess:
+      description: Generated agent personality suggestion.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AgentPersonalityResponse'
+    PropertiesSuccess:
+      description: Owner properties.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PropertiesResponse'
+    PropertySuccess:
+      description: Property resource.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PropertyResponse'
+    LeadsSuccess:
+      description: Leads, limited by the implementation to 200 rows.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LeadsResponse'
+    LeadSuccess:
+      description: Lead resource.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LeadResponse'
+    LeadDetailSuccess:
+      description: Lead with message and viewing history.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LeadDetailResponse'
+    LeadEscalationSuccess:
+      description: Escalated lead and owner-delivery result.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LeadEscalationResponse'
+    InboundLeadSuccess:
+      description: Inbound lead processing result.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/InboundLeadResponse'
+    AiClassifySuccess:
+      description: Classification result and provider metadata.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AiClassifyResponse'
+    AiReplySuccess:
+      description: Generated reply and provider metadata.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AiReplyResponse'
+    ViewingSuccess:
+      description: Viewing resource.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ViewingResponse'
+    ViewingCompleteSuccess:
+      description: Completed or no-show viewing and updated lead no-show count.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ViewingCompleteResponse'
+    OutboundMessageSuccess:
+      description: Provider accepted the message and the outbound row was persisted.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OutboundMessageResponse'
+    OutboundMessageAccepted:
+      description: Delivery failed or is not configured, but the outbound row was persisted for inspection or retry.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OutboundMessageResponse'
+    DashboardSuccess:
+      description: Dashboard metrics.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DashboardResponse'
+    OwnerDailySummarySuccess:
+      description: Generated summary and provider delivery outcomes.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OwnerDailySummaryResponse'
+    BadRequest:
+      description: Invalid request, invalid assigned agent, missing property ID for slot suggestions, or Zod validation failure.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Unauthorized:
+      description: Owner session is missing or invalid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: Invalid automation secret, disallowed owner, or owner request failing the same-origin check.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NotFound:
+      description: Requested lead or property was not found or is not visible through RLS.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    UnprocessableEntity:
+      description: Viewing could not be created because of scheduling, phone, no-show, overlap, or database constraints.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    TooManyRequests:
+      description: Per-IP rate limit exceeded.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    InternalError:
+      description: A handled database operation failed.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    ServiceUnavailable:
+      description: Owner auth or the automation secret is not configured for this deployment.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+
+  schemas:
+    ApiSuccess:
+      type: object
+      required: [data, request_id]
+      properties:
+        data:
+          description: Operation-specific response payload.
+        request_id:
+          type: string
+          format: uuid
+      example:
+        data: {}
+        request_id: 5ac5f9b0-9dd5-4f77-962d-a76b38f91711
+    ApiError:
+      type: object
+      required: [error, message, request_id]
+      properties:
+        error:
+          type: string
+          description: Stable machine-readable error code.
+          example: validation_error
+        message:
+          type: string
+          description: Human-readable error message.
+          example: Request validation failed.
+        details:
+          description: Optional Zod flatten result, database message, or rate-limit metadata.
+          oneOf:
+            - type: string
+              nullable: true
+            - type: object
+              additionalProperties: true
+            - type: array
+              items: {}
+        request_id:
+          type: string
+          format: uuid
+      example:
+        error: validation_error
+        message: Request validation failed.
+        details:
+          formErrors: []
+          fieldErrors:
+            message: [Required]
+        request_id: 5ac5f9b0-9dd5-4f77-962d-a76b38f91711
+
+    LeadStatus:
+      type: string
+      enum:
+        - new
+        - in_conversation
+        - awaiting_phone
+        - viewing_requested
+        - viewing_scheduled
+        - viewing_confirmed
+        - viewing_done
+        - paused
+        - escalated
+        - closed
+    LeadTemperature:
+      type: string
+      enum: [cold, warm, hot]
+    ViewingStatus:
+      type: string
+      enum: [requested, awaiting_confirmation, confirmed, completed, cancelled, no_show]
+    AgentStatus:
+      type: string
+      enum: [idle, active, negotiating, paused]
+    DeliveryStatus:
+      type: string
+      enum: [pending, sent, failed, not_configured]
+
+    User:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+
+    AgentCreateRequest:
+      type: object
+      required: [name, specialization, personality]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        specialization:
+          type: string
+          minLength: 1
+          maxLength: 240
+        personality:
+          type: string
+          minLength: 1
+          maxLength: 1200
+    AgentPersonalitySuggestionRequest:
+      type: object
+      required: [specialization]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        specialization:
+          type: string
+          minLength: 1
+          maxLength: 240
+        current_personality:
+          type: string
+          maxLength: 1200
+    Agent:
+      allOf:
+        - $ref: '#/components/schemas/AgentCreateRequest'
+        - type: object
+          required: [id, owner_id, status, listings_count, deals_closed, created_at, updated_at]
+          properties:
+            id:
+              type: string
+              format: uuid
+            owner_id:
+              type: string
+              format: uuid
+            status:
+              $ref: '#/components/schemas/AgentStatus'
+            listings_count:
+              type: integer
+              minimum: 0
+            deals_closed:
+              type: integer
+              minimum: 0
+            created_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
+    AgentPersonalityResult:
+      type: object
+      required: [suggestion, provider, not_configured]
+      properties:
+        suggestion:
+          type: string
+        provider:
+          type: string
+          enum: [openai, rules]
+        not_configured:
+          type: boolean
+        model:
+          type: string
+        fallback_reason:
+          type: string
+        token_usage:
+          type: object
+          additionalProperties: true
+
+    PropertyPassport:
+      type: object
+      required: [rooms, area, floor, renovation, documents, description]
+      properties:
+        type:
+          type: string
+          enum: [apartment]
+        rooms:
+          type: number
+          nullable: true
+        area:
+          type: number
+          nullable: true
+        floor:
+          type: number
+          nullable: true
+        renovation:
+          type: string
+          nullable: true
+        documents:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+    PropertyCreateRequest:
+      type: object
+      required: [title, address, price_listing, price_floor, passport_json]
+      properties:
+        assigned_agent_id:
+          type: string
+          format: uuid
+          nullable: true
+        title:
+          type: string
+          minLength: 3
+          maxLength: 160
+        address:
+          type: string
+          minLength: 3
+          maxLength: 300
+        price_listing:
+          type: number
+          format: double
+          exclusiveMinimum: true
+          minimum: 0
+        price_floor:
+          type: number
+          format: double
+          minimum: 8500000
+          description: Must be less than or equal to `price_listing`.
+        passport_json:
+          $ref: '#/components/schemas/PropertyPassport'
+    PropertyUpdateRequest:
+      type: object
+      properties:
+        assigned_agent_id:
+          type: string
+          format: uuid
+          nullable: true
+        title:
+          type: string
+          minLength: 3
+          maxLength: 160
+        address:
+          type: string
+          minLength: 3
+          maxLength: 300
+        price_listing:
+          type: number
+          format: double
+          exclusiveMinimum: true
+          minimum: 0
+        price_floor:
+          type: number
+          format: double
+          minimum: 8500000
+        passport_json:
+          $ref: '#/components/schemas/PropertyPassport'
+    Property:
+      type: object
+      required:
+        - id
+        - owner_id
+        - assigned_agent_id
+        - title
+        - address
+        - price_listing
+        - price_floor
+        - passport_json
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner_id:
+          type: string
+          format: uuid
+          nullable: true
+        assigned_agent_id:
+          type: string
+          format: uuid
+          nullable: true
+        title:
+          type: string
+        address:
+          type: string
+        price_listing:
+          type: number
+          format: double
+        price_floor:
+          type: number
+          format: double
+        passport_json:
+          $ref: '#/components/schemas/PropertyPassport'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    LeadInboundRequest:
+      type: object
+      required: [source, channel, message]
+      properties:
+        property_id:
+          type: string
+          format: uuid
+        external_id:
+          type: string
+          minLength: 1
+          nullable: true
+        source:
+          type: string
+          minLength: 1
+          maxLength: 80
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+          description: Normalized by the server to a Russian `+7...` number when possible; otherwise stored as null.
+        channel:
+          type: string
+          minLength: 1
+          maxLength: 80
+        message:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        external_message_id:
+          type: string
+          minLength: 1
+          nullable: true
+    LeadPatchRequest:
+      type: object
+      properties:
+        assigned_agent_id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        temperature:
+          $ref: '#/components/schemas/LeadTemperature'
+        status:
+          $ref: '#/components/schemas/LeadStatus'
+        escalated_to_owner:
+          type: boolean
+        manual_confirmation_required:
+          type: boolean
+    Lead:
+      type: object
+      required:
+        - id
+        - property_id
+        - assigned_agent_id
+        - external_id
+        - source
+        - name
+        - phone
+        - channel
+        - first_message
+        - temperature
+        - status
+        - escalated_to_owner
+        - no_show_count
+        - manual_confirmation_required
+        - last_message_at
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        property_id:
+          type: string
+          format: uuid
+        assigned_agent_id:
+          type: string
+          format: uuid
+          nullable: true
+        external_id:
+          type: string
+          nullable: true
+        source:
+          type: string
+        name:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        channel:
+          type: string
+        first_message:
+          type: string
+          nullable: true
+        temperature:
+          $ref: '#/components/schemas/LeadTemperature'
+        status:
+          $ref: '#/components/schemas/LeadStatus'
+        escalated_to_owner:
+          type: boolean
+        no_show_count:
+          type: integer
+          minimum: 0
+        manual_confirmation_required:
+          type: boolean
+        last_message_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LeadListItem:
+      allOf:
+        - $ref: '#/components/schemas/Lead'
+        - type: object
+          required: [properties]
+          properties:
+            properties:
+              type: object
+              nullable: true
+              required: [title]
+              properties:
+                title:
+                  type: string
+    LeadDetail:
+      allOf:
+        - $ref: '#/components/schemas/Lead'
+        - type: object
+          required: [properties]
+          properties:
+            properties:
+              type: object
+              allOf:
+                - $ref: '#/components/schemas/Property'
+              nullable: true
+    LeadMessage:
+      type: object
+      required:
+        - id
+        - lead_id
+        - external_message_id
+        - direction
+        - channel
+        - message_text
+        - ai_generated
+        - metadata_json
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        lead_id:
+          type: string
+          format: uuid
+        external_message_id:
+          type: string
+          nullable: true
+        direction:
+          type: string
+          enum: [inbound, outbound, internal]
+        channel:
+          type: string
+        message_text:
+          type: string
+        ai_generated:
+          type: boolean
+        metadata_json:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+
+    ViewingCreateRequest:
+      type: object
+      required: [lead_id, scheduled_at]
+      properties:
+        lead_id:
+          type: string
+          format: uuid
+        scheduled_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+          description: Optional. The server generates a 45-minute end time when omitted.
+    ViewingActionRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+        no_show:
+          type: boolean
+    Viewing:
+      type: object
+      required:
+        - id
+        - lead_id
+        - property_id
+        - scheduled_at
+        - ends_at
+        - status
+        - confirmation_status
+        - no_show_flag
+        - confirmed_at
+        - cancelled_at
+        - completed_at
+        - reminder_2h_sent_at
+        - reminder_30m_sent_at
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        lead_id:
+          type: string
+          format: uuid
+        property_id:
+          type: string
+          format: uuid
+        scheduled_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/ViewingStatus'
+        confirmation_status:
+          type: string
+        no_show_flag:
+          type: boolean
+        confirmed_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        reminder_2h_sent_at:
+          type: string
+          format: date-time
+          nullable: true
+        reminder_30m_sent_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ViewingLeadSummary:
+      type: object
+      required: [name, phone, temperature, status]
+      properties:
+        name:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        temperature:
+          $ref: '#/components/schemas/LeadTemperature'
+        status:
+          $ref: '#/components/schemas/LeadStatus'
+    ViewingListItem:
+      allOf:
+        - $ref: '#/components/schemas/Viewing'
+        - type: object
+          required: [leads]
+          properties:
+            leads:
+              type: object
+              allOf:
+                - $ref: '#/components/schemas/ViewingLeadSummary'
+              nullable: true
+    TimeSlot:
+      type: object
+      required: [scheduled_at, ends_at]
+      properties:
+        scheduled_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+
+    AiClassification:
+      type: object
+      required: [temperature, status, should_escalate_to_owner, reasons]
+      properties:
+        temperature:
+          $ref: '#/components/schemas/LeadTemperature'
+        status:
+          type: string
+          enum: [new, in_conversation, awaiting_phone, viewing_requested, escalated]
+        should_escalate_to_owner:
+          type: boolean
+        reasons:
+          type: array
+          items:
+            type: string
+    AiClassifyRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        has_phone:
+          type: boolean
+          default: false
+        property_context:
+          type: object
+          additionalProperties: true
+    AiClassifyResult:
+      type: object
+      required: [classification, provider, not_configured]
+      properties:
+        classification:
+          $ref: '#/components/schemas/AiClassification'
+        provider:
+          type: string
+          enum: [openai, rules]
+        not_configured:
+          type: boolean
+        model:
+          type: string
+        fallback_reason:
+          type: string
+        token_usage:
+          type: object
+          additionalProperties: true
+    AiReplyRequest:
+      type: object
+      required: [message]
+      properties:
+        lead_id:
+          type: string
+          format: uuid
+        message:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        has_phone:
+          type: boolean
+          default: false
+        property:
+          $ref: '#/components/schemas/PropertyCreateRequest'
+    AssignedAgentSummary:
+      type: object
+      required: [id, name, specialization]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        specialization:
+          type: string
+    AiReplyResult:
+      type: object
+      required: [reply, provider, not_configured, agent]
+      properties:
+        reply:
+          type: string
+        provider:
+          type: string
+          enum: [openai, rules]
+        not_configured:
+          type: boolean
+        model:
+          type: string
+        fallback_reason:
+          type: string
+        token_usage:
+          type: object
+          additionalProperties: true
+        agent:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/AssignedAgentSummary'
+          nullable: true
+    AiGenerationIds:
+      type: object
+      required: [classification, reply]
+      properties:
+        classification:
+          type: string
+          format: uuid
+          nullable: true
+        reply:
+          type: string
+          format: uuid
+          nullable: true
+
+    OutboundMessageSendRequest:
+      type: object
+      required: [channel, message_text]
+      properties:
+        lead_id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum: [telegram, whatsapp]
+        recipient:
+          type: string
+          minLength: 1
+          maxLength: 120
+        message_text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+    OutboundMessage:
+      type: object
+      required:
+        - id
+        - lead_id
+        - channel
+        - recipient
+        - message_text
+        - status
+        - provider
+        - provider_message_id
+        - error_message
+        - metadata_json
+        - created_at
+        - sent_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        lead_id:
+          type: string
+          format: uuid
+          nullable: true
+        channel:
+          type: string
+        recipient:
+          type: string
+          nullable: true
+        message_text:
+          type: string
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+        provider:
+          type: string
+        provider_message_id:
+          type: string
+          nullable: true
+        error_message:
+          type: string
+          nullable: true
+        metadata_json:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+        sent_at:
+          type: string
+          format: date-time
+          nullable: true
+    SenderSuccess:
+      type: object
+      required: [ok, provider]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+        provider:
+          type: string
+          enum: [telegram, whatsapp]
+        message_id:
+          type: string
+    SenderFailure:
+      type: object
+      required: [ok, provider, code, message]
+      properties:
+        ok:
+          type: boolean
+          enum: [false]
+        provider:
+          type: string
+          enum: [telegram, whatsapp]
+        code:
+          type: string
+          enum: [not_configured, send_failed]
+        message:
+          type: string
+    SenderResult:
+      oneOf:
+        - $ref: '#/components/schemas/SenderSuccess'
+        - $ref: '#/components/schemas/SenderFailure'
+    OwnerDelivery:
+      type: object
+      required: [telegram, whatsapp]
+      properties:
+        telegram:
+          $ref: '#/components/schemas/SenderResult'
+        whatsapp:
+          $ref: '#/components/schemas/SenderResult'
+
+    OwnerSummaryPayload:
+      type: object
+      required: [client_message, temperature, status, ai_actions, owner_next_action, urgency]
+      properties:
+        lead_id:
+          type: string
+          format: uuid
+        property_id:
+          type: string
+          format: uuid
+        client_message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        temperature:
+          $ref: '#/components/schemas/LeadTemperature'
+        status:
+          $ref: '#/components/schemas/LeadStatus'
+        ai_actions:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+        owner_next_action:
+          type: string
+          minLength: 1
+          maxLength: 500
+        urgency:
+          type: string
+          enum: [low, medium, high]
+    OwnerDailySummaryRequest:
+      type: object
+      additionalProperties: true
+      properties:
+        property_id:
+          type: string
+          format: uuid
+        workflow_name:
+          type: string
+          minLength: 1
+          maxLength: 160
+          default: daily-report
+        payload_hash:
+          type: string
+          nullable: true
+        metrics_snapshot:
+          description: Optional arbitrary dashboard snapshot retained in the automation payload.
+
+    DashboardMetrics:
+      type: object
+      required:
+        - new_leads
+        - hot_leads
+        - scheduled_viewings
+        - confirmed_viewings
+        - no_show_count
+        - conversion_hints
+        - recommendations
+      properties:
+        new_leads:
+          type: integer
+          minimum: 0
+        hot_leads:
+          type: integer
+          minimum: 0
+        scheduled_viewings:
+          type: integer
+          minimum: 0
+        confirmed_viewings:
+          type: integer
+          minimum: 0
+        no_show_count:
+          type: integer
+          minimum: 0
+        conversion_hints:
+          type: array
+          items:
+            type: string
+        recommendations:
+          type: array
+          items:
+            type: string
+    IntegrationHealth:
+      type: object
+      required: [supabase, seed, openai, telegram, whatsapp, n8n]
+      properties:
+        supabase:
+          type: string
+          enum: [ok, not_configured, error]
+        seed:
+          type: string
+          enum: [ok, missing, unknown]
+        openai:
+          type: string
+          enum: [configured, not_configured]
+        telegram:
+          type: string
+          enum: [configured, not_configured]
+        whatsapp:
+          type: string
+          enum: [configured, not_configured]
+        n8n:
+          type: string
+          enum: [configured, not_configured]
+
+    MeData:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+    AgentsData:
+      type: object
+      required: [agents]
+      properties:
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/Agent'
+    AgentData:
+      type: object
+      required: [agent]
+      properties:
+        agent:
+          $ref: '#/components/schemas/Agent'
+    AgentPersonalityData:
+      allOf:
+        - $ref: '#/components/schemas/AgentPersonalityResult'
+    PropertiesData:
+      type: object
+      required: [properties]
+      properties:
+        properties:
+          type: array
+          items:
+            $ref: '#/components/schemas/Property'
+    PropertyData:
+      type: object
+      required: [property]
+      properties:
+        property:
+          $ref: '#/components/schemas/Property'
+    LeadsData:
+      type: object
+      required: [leads]
+      properties:
+        leads:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/LeadListItem'
+    LeadData:
+      type: object
+      required: [lead]
+      properties:
+        lead:
+          $ref: '#/components/schemas/Lead'
+    LeadDetailData:
+      type: object
+      required: [lead, messages, viewings]
+      properties:
+        lead:
+          $ref: '#/components/schemas/LeadDetail'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeadMessage'
+        viewings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Viewing'
+    LeadEscalationData:
+      type: object
+      required: [lead, delivery]
+      properties:
+        lead:
+          $ref: '#/components/schemas/Lead'
+        delivery:
+          $ref: '#/components/schemas/OwnerDelivery'
+    InboundLeadData:
+      type: object
+      required:
+        - lead
+        - classification
+        - reply
+        - ai_generation_ids
+        - reply_delivery
+        - owner_delivery
+      properties:
+        lead:
+          $ref: '#/components/schemas/Lead'
+        classification:
+          $ref: '#/components/schemas/AiClassification'
+        reply:
+          type: string
+        ai_generation_ids:
+          $ref: '#/components/schemas/AiGenerationIds'
+        reply_delivery:
+          type: string
+          enum: [queued_not_configured]
+        owner_delivery:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/OwnerDelivery'
+          nullable: true
+    ViewingsData:
+      type: object
+      required: [viewings]
+      properties:
+        viewings:
+          type: array
+          items:
+            $ref: '#/components/schemas/ViewingListItem'
+    ViewingData:
+      type: object
+      required: [viewing]
+      properties:
+        viewing:
+          $ref: '#/components/schemas/Viewing'
+    ViewingCompleteData:
+      type: object
+      required: [viewing, no_show_count]
+      properties:
+        viewing:
+          $ref: '#/components/schemas/Viewing'
+        no_show_count:
+          type: integer
+          minimum: 0
+    ViewingSlotsData:
+      type: object
+      required: [slots]
+      properties:
+        slots:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/TimeSlot'
+    OutboundMessageData:
+      type: object
+      required: [outbound_message, provider_result]
+      properties:
+        outbound_message:
+          $ref: '#/components/schemas/OutboundMessage'
+        provider_result:
+          $ref: '#/components/schemas/SenderResult'
+    DashboardData:
+      type: object
+      required: [metrics]
+      properties:
+        metrics:
+          $ref: '#/components/schemas/DashboardMetrics'
+    HealthData:
+      type: object
+      required: [health]
+      properties:
+        health:
+          $ref: '#/components/schemas/IntegrationHealth'
+    OwnerDailySummaryData:
+      type: object
+      required: [summary, delivery]
+      properties:
+        summary:
+          $ref: '#/components/schemas/OwnerSummaryPayload'
+        delivery:
+          $ref: '#/components/schemas/OwnerDelivery'
+
+    MeResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/MeData'
+    AgentsResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AgentsData'
+    AgentResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AgentData'
+    AgentPersonalityResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AgentPersonalityData'
+    PropertiesResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/PropertiesData'
+    PropertyResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/PropertyData'
+    LeadsResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/LeadsData'
+    LeadResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/LeadData'
+    LeadDetailResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/LeadDetailData'
+    LeadEscalationResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/LeadEscalationData'
+    InboundLeadResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/InboundLeadData'
+    AiClassifyResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AiClassifyResult'
+    AiReplyResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AiReplyResult'
+    ViewingsResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ViewingsData'
+    ViewingResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ViewingData'
+    ViewingCompleteResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ViewingCompleteData'
+    ViewingSlotsResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ViewingSlotsData'
+    OutboundMessageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/OutboundMessageData'
+    DashboardResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/DashboardData'
+    HealthResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/HealthData'
+    OwnerDailySummaryResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccess'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/OwnerDailySummaryData'
+
+        - in: header
+          name: x-n8n-execution-id
+          required: true
+          schema:
+            type: string
+            maxLength: 160
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - environment
+                - workflow_id
+                - workflow_name
+                - execution_id
+                - failed_node
+                - operation
+                - target_path
+                - correlation_id
+                - failure_class
+                - attempt_count
+                - replay_payload
+              properties:
+                owner_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+                environment:
+                  type: string
+                  enum: [development, test, staging, production]
+                workflow_id:
+                  type: string
+                  maxLength: 160
+                workflow_name:
+                  type: string
+                  maxLength: 160
+                execution_id:
+                  type: string
+                  maxLength: 160
+                failed_node:
+                  type: string
+                  maxLength: 160
+                operation:
+                  type: string
+                  maxLength: 160
+                target_path:
+                  type: string
+                  pattern: '^/api/'
+                correlation_id:
+                  type: string
+                  maxLength: 128
+                app_request_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+                idempotency_key:
+                  type: string
+                  maxLength: 512
+                  nullable: true
+                failure_class:
+                  type: string
+                  enum: [network, timeout, rate_limit, server, client, unknown]
+                http_status:
+                  type: integer
+                  minimum: 100
+                  maximum: 599
+                  nullable: true
+                error_code:
+                  type: string
+                  maxLength: 120
+                  nullable: true
+                error_message_redacted:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+                attempt_count:
+                  type: integer
+                  minimum: 1
+                  maximum: 3
+                replay_payload:
+                  type: object
+                  additionalProperties: true
+      responses:
+        '202':
+          description: Dead letter persisted; Telegram alert attempted for a new record
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, request_id]
+                properties:
+                  data:
+                    type: object
+                    required: [dead_letter_id, deduplicated, alert_status]
+                    properties:
+                      dead_letter_id:
+                        type: string
+                        format: uuid
+                      deduplicated:
+                        type: boolean
+                      alert_status:
+                        type: string
+                        enum: [sent, failed, deduplicated]
+                  request_id:
+                    type: string
+                    format: uuid
+        '400':
+          description: Invalid failure contract or missing execution header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Invalid automation secret
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Correlation or execution identifiers do not match the headers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Replay target is not allowlisted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Dead-letter persistence failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Owner or encryption configuration is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/ops/dead-letters/{id}:
+    patch:
+      tags: [Automation]
+      summary: Advance a dead-letter manual replay lifecycle
+      operationId: updateDeadLetterStatus
+      x-auth-modes: [owner]
+      x-owner-same-origin-required: true
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: header
+          name: Origin
+          required: false
+          schema:
+            type: string
+            format: uri
+        - in: header
+          name: Referer
+          required: false
+          schema:
+            type: string
+            format: uri
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [pending, replaying, resolved, discarded]
+      responses:
+        '200':
+          description: Dead-letter lifecycle updated or already in the requested state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, request_id]
+                properties:
+                  data:
+                    type: object
+                    required: [dead_letter, changed]
+                    properties:
+                      dead_letter:
+                        type: object
+                        additionalProperties: true
+                      changed:
+                        type: boolean
+                  request_id:
+                    type: string
+                    format: uuid
+        '400':
+          description: Invalid status value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Owner authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Same-origin check failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Dead-letter record not found for this owner
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Invalid or concurrent lifecycle transition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Database update failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
 components:
   securitySchemes:
     ownerSession:
