@@ -25,6 +25,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/patch-openapi-issue35.mjs
+      - name: Show generated OpenAPI insertion
+        shell: bash
+        run: |
+          nl -ba docs/api/openapi.yaml | sed -n '785,835p'
+          echo '--- around generated ops paths ---'
+          grep -n -A15 -B5 '/api/ops/n8n-failures' docs/api/openapi.yaml || true
       - run: npx @redocly/cli lint docs/api/openapi.yaml
       - name: Commit patched contract
         shell: bash
