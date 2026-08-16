@@ -1,0 +1,83 @@
+name: Verify Issue 35 final reliability stack
+
+on:
+  push:
+    branches:
+      - agent/issue-35-delivery-idempotency
+    paths:
+      - .github/workflows/verify-issue35-final.yml
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: agent/issue-35-delivery-idempotency
+          fetch-depth: 0
+      - name: Require clean final branch
+        shell: bash
+        run: |
+          for path in \
+            scripts/finalize-inbound-owner-delivery.mjs \
+            scripts/finalize-processing-idempotency.mjs \
+            scripts/finalize-daily-telegram-failure.mjs \
+            .github/workflows/finalize-inbound-owner-delivery.yml \
+            .github/workflows/finalize-processing-idempotency.yml \
+            .github/workflows/finalize-daily-telegram-failure.yml \
+            .github/workflows/sync-issue35-stack.yml \
+            .github/workflows/consolidate-issue35-final.yml \
+            .github/workflows/consolidate-issue35-final-v2.yml; do
+            test ! -e "$path" || { echo "temporary issue35 file remains: $path"; exit 1; }
+          done
+          grep -q '/api/ops/n8n-failures:' docs/api/openapi.yaml
+          grep -q '/api/ops/dead-letters/{id}:' docs/api/openapi.yaml
+          ! grep -q '/api/ops/dead-letters/{dead_letter_id}:' docs/api/openapi.yaml
+          grep -q 'telegram_delivery_failed' apps/web/app/api/owner/daily-summary/route.ts
+          grep -q 'owner-escalation' apps/web/app/api/leads/inbound/route.ts
+          ! grep -q 'PROCESSING_STALE_MS' apps/web/lib/idempotency.ts
+          grep -q 'dashboard?property_id=' n8n/workflows/daily-report.json
+          grep -q 'viewings?property_id=' n8n/workflows/reminders.json
+          ! grep -R '\$getWorkflowStaticData' n8n/workflows
+          ! grep -R '"active":true' n8n/workflows
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx @redocly/cli lint docs/api/openapi.yaml
+      - run: node scripts/validate-openapi-routes.mjs
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npx vitest run
+      - run: npm run build
+      - name: Record code-gate success on issue 35
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          body=$(printf 'Issue #35 code gate GREEN for `%s`: Redocly lint, strict API route/auth drift, typecheck, lint, full Vitest suite, and production build all passed on the final draft stack. All five n8n workflows remain source-controlled as inactive. This is code/CI evidence only; isolated staging fault-injection sign-off is still required before production activation.' "$SHA")
+          jq -n --arg body "$body" '{body:$body}' > /tmp/comment.json
+          curl --fail-with-body -sS -L \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/$REPOSITORY/issues/35/comments" \
+            -d @/tmp/comment.json
+      - name: Remove one-shot verifier after success
+        shell: bash
+        run: |
+          rm -f .github/workflows/verify-issue35-final.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: remove issue 35 verification workflow"
+          git pull --rebase origin agent/issue-35-delivery-idempotency
+          git push origin HEAD:agent/issue-35-delivery-idempotency
