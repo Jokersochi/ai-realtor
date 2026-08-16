@@ -9,6 +9,7 @@ import {
   failIdempotency,
   hashIdempotencyRequest,
   readIdempotencyKey,
+  viewingCompleteIdempotencyKey,
 } from "@/lib/idempotency";
 import { completeViewing } from "@/lib/services/viewing-service";
 import { requireUserOrAutomation } from "@/lib/supabase-server";
@@ -30,6 +31,17 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
   if (auth.mode === "automation") {
     const header = readIdempotencyKey(req);
     if (!header.ok) return jsonError(header.code, 400, undefined, header.code, correlation.correlationId);
+
+    const expectedKey = viewingCompleteIdempotencyKey(id, isNoShow);
+    if (header.key !== expectedKey) {
+      return jsonError(
+        "idempotency_key_mismatch",
+        409,
+        { expected: expectedKey },
+        "Viewing completion Idempotency-Key must match viewing_id and no_show.",
+        correlation.correlationId,
+      );
+    }
 
     const requestHash = hashIdempotencyRequest("viewing.complete", { viewing_id: id, no_show: isNoShow });
     const acquired = await acquireIdempotency(auth.sb, {
