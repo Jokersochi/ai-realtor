@@ -7,7 +7,7 @@ import { getClientIp, jsonError, jsonOk, validationError } from "@/lib/http";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { requireUserOrAutomation } from "@/lib/supabase-server";
 import { suggestViewingSlots } from "@/lib/schedule";
-import { blockedBudgetState, getAiBudgetState } from "@/lib/services/ai-cost-service";
+import { blockedBudgetState, enforcePricedModel, getAiBudgetState } from "@/lib/services/ai-cost-service";
 import { completeAiGeneration, startAiGeneration } from "@/lib/services/ai-generation-service";
 
 export async function POST(req: NextRequest) {
@@ -65,7 +65,10 @@ export async function POST(req: NextRequest) {
 
   const effectiveOwnerId = propertyOwnerId;
   const model = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
-  let budget = await getAiBudgetState(sb, effectiveOwnerId).catch(() => blockedBudgetState());
+  let budget = enforcePricedModel(
+    await getAiBudgetState(sb, effectiveOwnerId).catch(() => blockedBudgetState()),
+    model,
+  );
   let generationId: string | null = null;
 
   if (!budget.blocked) {
@@ -109,7 +112,10 @@ export async function POST(req: NextRequest) {
       tokenUsageJson: result.token_usage ?? null,
       resultJson: { reply: result.reply },
     }).catch(() => {});
-    budget = await getAiBudgetState(sb, effectiveOwnerId).catch(() => blockedBudgetState());
+    budget = enforcePricedModel(
+      await getAiBudgetState(sb, effectiveOwnerId).catch(() => blockedBudgetState()),
+      model,
+    );
   }
 
   if (lead) {
