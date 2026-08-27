@@ -45,7 +45,6 @@ jobs:
             echo "No dependency changes to commit"
           else
             git commit -m "security: remediate production dependency vulnerabilities"
-            git fetch origin ops/issue-43-pilot-readiness
-            git rebase origin/ops/issue-43-pilot-readiness
+            git reset --hard HEAD
             git push origin HEAD:ops/issue-43-pilot-readiness
           fi
