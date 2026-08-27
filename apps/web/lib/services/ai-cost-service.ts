@@ -12,7 +12,15 @@ export type AiBudgetState = {
   output_tokens_today: number;
   warning: boolean;
   blocked: boolean;
-  reason: "ok" | "warning" | "daily_budget_exhausted" | "monthly_budget_exhausted" | "missing_owner" | "budget_check_failed";
+  reason:
+    | "ok"
+    | "warning"
+    | "daily_budget_exhausted"
+    | "monthly_budget_exhausted"
+    | "missing_owner"
+    | "budget_check_failed"
+    | "unpriced_model"
+    | "accounting_incomplete";
 };
 
 const DEFAULT_DAILY_BUDGET_USD = 1;
@@ -26,6 +34,10 @@ const PRICING_USD_PER_MILLION: Record<string, { input: number; cachedInput: numb
 
 function finiteNumber(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+export function isPricedAiModel(model: string | null | undefined): boolean {
+  return Boolean(model && PRICING_USD_PER_MILLION[model]);
 }
 
 export function estimateAiCostUsd(model: string | null | undefined, usage: Usage): number {
@@ -49,7 +61,7 @@ export function usageWithEstimatedCost(model: string | null | undefined, usage: 
   return {
     ...usage,
     estimated_cost_usd: estimateAiCostUsd(model, usage),
-    pricing_basis: model && PRICING_USD_PER_MILLION[model] ? `${model}:standard` : "unknown_model",
+    pricing_basis: isPricedAiModel(model) ? `${model}:standard` : "unknown_model",
   };
 }
 
@@ -87,6 +99,10 @@ export function blockedBudgetState(reason: AiBudgetState["reason"] = "budget_che
   };
 }
 
+export function enforcePricedModel(state: AiBudgetState, model: string | null | undefined): AiBudgetState {
+  return isPricedAiModel(model) ? state : blockedBudgetState("unpriced_model");
+}
+
 export async function getAiBudgetState(
   sb: SupabaseClient,
   ownerId: string | null | undefined,
@@ -103,7 +119,7 @@ export async function getAiBudgetState(
 
   const { data, error } = await sb
     .from("ai_generations")
-    .select("token_usage_json, started_at")
+    .select("token_usage_json, started_at, status")
     .eq("owner_id", ownerId)
     .gte("started_at", monthStart.toISOString());
 
@@ -114,8 +130,10 @@ export async function getAiBudgetState(
   let callsToday = 0;
   let inputTokensToday = 0;
   let outputTokensToday = 0;
+  let accountingIncomplete = false;
 
   for (const row of data ?? []) {
+    if (row.status === "started") accountingIncomplete = true;
     const cost = costFromUsage(row.token_usage_json);
     monthly += cost;
     if (new Date(row.started_at).getTime() >= dayStart.getTime()) {
@@ -131,15 +149,17 @@ export async function getAiBudgetState(
   monthly = Number(monthly.toFixed(8));
   const dailyRatio = daily / dailyBudget;
   const monthlyRatio = monthly / monthlyBudget;
-  const blocked = dailyRatio >= 1 || monthlyRatio >= 1;
+  const blocked = accountingIncomplete || dailyRatio >= 1 || monthlyRatio >= 1;
   const warning = blocked || dailyRatio >= 0.8 || monthlyRatio >= 0.8;
-  const reason: AiBudgetState["reason"] = dailyRatio >= 1
-    ? "daily_budget_exhausted"
-    : monthlyRatio >= 1
-      ? "monthly_budget_exhausted"
-      : warning
-        ? "warning"
-        : "ok";
+  const reason: AiBudgetState["reason"] = accountingIncomplete
+    ? "accounting_incomplete"
+    : dailyRatio >= 1
+      ? "daily_budget_exhausted"
+      : monthlyRatio >= 1
+        ? "monthly_budget_exhausted"
+        : warning
+          ? "warning"
+          : "ok";
 
   return {
     daily_cost_usd: daily,
