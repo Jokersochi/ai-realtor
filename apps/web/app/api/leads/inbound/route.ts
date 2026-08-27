@@ -6,7 +6,7 @@ import { getClientIp, jsonError, jsonOk, requireAutomationSecret, validationErro
 import { checkRateLimit } from "@/lib/rate-limit";
 import { serviceClient } from "@/lib/supabase-server";
 import { suggestViewingSlots } from "@/lib/schedule";
-import { blockedBudgetState, getAiBudgetState } from "@/lib/services/ai-cost-service";
+import { blockedBudgetState, enforcePricedModel, getAiBudgetState } from "@/lib/services/ai-cost-service";
 import { findExistingLead } from "@/lib/services/lead-service";
 import { sendOwnerSummaryBoth } from "@/lib/services/outbound-service";
 import { completeAiGeneration, startAiGeneration } from "@/lib/services/ai-generation-service";
@@ -40,7 +40,10 @@ export async function POST(req: NextRequest) {
 
   const ownerId = property.owner_id ?? null;
   const model = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
-  let budget = await getAiBudgetState(sb, ownerId).catch(() => blockedBudgetState());
+  let budget = enforcePricedModel(
+    await getAiBudgetState(sb, ownerId).catch(() => blockedBudgetState()),
+    model,
+  );
 
   let classificationGenerationId: string | null = null;
   if (!budget.blocked) {
@@ -125,7 +128,10 @@ export async function POST(req: NextRequest) {
         not_configured: classificationResult.not_configured,
       },
     }).catch(() => {});
-    budget = await getAiBudgetState(sb, ownerId).catch(() => blockedBudgetState());
+    budget = enforcePricedModel(
+      await getAiBudgetState(sb, ownerId).catch(() => blockedBudgetState()),
+      model,
+    );
   }
 
   await sb.from("lead_messages").insert({
@@ -197,7 +203,10 @@ export async function POST(req: NextRequest) {
         not_configured: replyResult.not_configured,
       },
     }).catch(() => {});
-    budget = await getAiBudgetState(sb, ownerId).catch(() => blockedBudgetState());
+    budget = enforcePricedModel(
+      await getAiBudgetState(sb, ownerId).catch(() => blockedBudgetState()),
+      model,
+    );
   }
 
   await sb.from("lead_messages").insert({
