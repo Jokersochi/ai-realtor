@@ -6,6 +6,7 @@ import { getClientIp, jsonError, jsonOk, requireAutomationSecret, validationErro
 import { checkRateLimit } from "@/lib/rate-limit";
 import { serviceClient } from "@/lib/supabase-server";
 import { suggestViewingSlots } from "@/lib/schedule";
+import { blockedBudgetState, getAiBudgetState } from "@/lib/services/ai-cost-service";
 import { findExistingLead } from "@/lib/services/lead-service";
 import { sendOwnerSummaryBoth } from "@/lib/services/outbound-service";
 import { completeAiGeneration, startAiGeneration } from "@/lib/services/ai-generation-service";
@@ -37,28 +38,36 @@ export async function POST(req: NextRequest) {
   if (existingLead.error) return jsonError("database_error", 500, existingLead.error.message, "Failed to find lead.");
   let lead = existingLead.data;
 
+  const ownerId = property.owner_id ?? null;
+  const model = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
+  let budget = await getAiBudgetState(sb, ownerId).catch(() => blockedBudgetState());
+
   let classificationGenerationId: string | null = null;
-  try {
-    classificationGenerationId = await startAiGeneration(sb, {
-      generationType: "classification",
-      leadId: lead?.id ?? null,
-      propertyId,
-      ownerId: property.owner_id ?? null,
-      model: process.env.OPENAI_MODEL ?? "gpt-4.1-mini",
-      promptJson: {
-        message: input.message,
-        has_phone: Boolean(input.phone || lead?.phone),
-        property_context: property.passport_json,
-      },
-    });
-  } catch {
-    classificationGenerationId = null;
+  if (!budget.blocked) {
+    try {
+      classificationGenerationId = await startAiGeneration(sb, {
+        generationType: "classification",
+        leadId: lead?.id ?? null,
+        propertyId,
+        ownerId,
+        model,
+        promptJson: {
+          message: input.message,
+          has_phone: Boolean(input.phone || lead?.phone),
+          property_context: property.passport_json,
+          endpoint: "/api/leads/inbound",
+        },
+      });
+    } catch {
+      budget = blockedBudgetState();
+    }
   }
 
   const classificationResult = await classifyLeadWithAdapter({
     message: input.message,
     hasPhone: Boolean(input.phone || lead?.phone),
     propertyContext: property.passport_json,
+    forceRules: budget.blocked || !classificationGenerationId,
   });
 
   if (lead) {
@@ -105,9 +114,9 @@ export async function POST(req: NextRequest) {
       id: classificationGenerationId,
       leadId: lead.id,
       propertyId,
-      ownerId: property.owner_id ?? null,
+      ownerId,
       provider: classificationResult.provider,
-      model: classificationResult.model ?? null,
+      model: classificationResult.model ?? model,
       status: classificationResult.provider === "openai" ? "success" : "fallback",
       fallbackReason: classificationResult.fallback_reason ?? null,
       tokenUsageJson: classificationResult.token_usage ?? null,
@@ -116,6 +125,7 @@ export async function POST(req: NextRequest) {
         not_configured: classificationResult.not_configured,
       },
     }).catch(() => {});
+    budget = await getAiBudgetState(sb, ownerId).catch(() => blockedBudgetState());
   }
 
   await sb.from("lead_messages").insert({
@@ -128,6 +138,7 @@ export async function POST(req: NextRequest) {
     metadata_json: {
       classification: classificationResult.classification,
       ai_generation_id: classificationGenerationId,
+      ai_budget: budget,
     },
   });
 
@@ -136,27 +147,30 @@ export async function POST(req: NextRequest) {
     : [];
 
   let replyGenerationId: string | null = null;
-  try {
-    replyGenerationId = await startAiGeneration(sb, {
-      generationType: "reply",
-      leadId: lead.id,
-      propertyId,
-      ownerId: property.owner_id ?? null,
-      model: process.env.OPENAI_MODEL ?? "gpt-4.1-mini",
-      promptJson: {
-        message: input.message,
-        has_phone: Boolean(lead.phone),
-        property: {
-          title: property.title,
-          price_listing: property.price_listing,
-          price_floor: property.price_floor,
-          passport_json: property.passport_json,
+  if (!budget.blocked) {
+    try {
+      replyGenerationId = await startAiGeneration(sb, {
+        generationType: "reply",
+        leadId: lead.id,
+        propertyId,
+        ownerId,
+        model,
+        promptJson: {
+          message: input.message,
+          has_phone: Boolean(lead.phone),
+          property: {
+            title: property.title,
+            price_listing: property.price_listing,
+            price_floor: property.price_floor,
+            passport_json: property.passport_json,
+          },
+          slots,
+          endpoint: "/api/leads/inbound",
         },
-        slots,
-      },
-    });
-  } catch {
-    replyGenerationId = null;
+      });
+    } catch {
+      budget = blockedBudgetState();
+    }
   }
 
   const replyResult = await generateReplyWithAdapter({
@@ -164,6 +178,7 @@ export async function POST(req: NextRequest) {
     hasPhone: Boolean(lead.phone),
     property,
     slots,
+    forceRules: budget.blocked || !replyGenerationId,
   });
 
   if (replyGenerationId) {
@@ -171,9 +186,9 @@ export async function POST(req: NextRequest) {
       id: replyGenerationId,
       leadId: lead.id,
       propertyId,
-      ownerId: property.owner_id ?? null,
+      ownerId,
       provider: replyResult.provider,
-      model: replyResult.model ?? null,
+      model: replyResult.model ?? model,
       status: replyResult.provider === "openai" ? "success" : "fallback",
       fallbackReason: replyResult.fallback_reason ?? null,
       tokenUsageJson: replyResult.token_usage ?? null,
@@ -182,6 +197,7 @@ export async function POST(req: NextRequest) {
         not_configured: replyResult.not_configured,
       },
     }).catch(() => {});
+    budget = await getAiBudgetState(sb, ownerId).catch(() => blockedBudgetState());
   }
 
   await sb.from("lead_messages").insert({
@@ -189,13 +205,14 @@ export async function POST(req: NextRequest) {
     direction: "outbound",
     channel: input.channel,
     message_text: replyResult.reply,
-    ai_generated: true,
+    ai_generated: replyResult.provider === "openai",
     metadata_json: {
       provider: replyResult.provider,
       model: replyResult.model ?? null,
       fallback_reason: replyResult.fallback_reason ?? null,
       not_configured: replyResult.not_configured,
       ai_generation_id: replyGenerationId,
+      ai_budget: budget,
     },
   });
 
@@ -212,6 +229,7 @@ export async function POST(req: NextRequest) {
       model: replyResult.model ?? null,
       fallback_reason: replyResult.fallback_reason ?? null,
       ai_generation_id: replyGenerationId,
+      ai_budget: budget,
     },
   });
 
@@ -223,7 +241,8 @@ export async function POST(req: NextRequest) {
     ai_not_configured: classificationResult.not_configured || replyResult.not_configured,
     classification_generation_id: classificationGenerationId,
     reply_generation_id: replyGenerationId,
-    owner_id: property.owner_id ?? null,
+    owner_id: ownerId,
+    ai_budget: budget,
   });
 
   let owner_delivery = null;
@@ -239,7 +258,7 @@ export async function POST(req: NextRequest) {
       urgency: "high",
     };
     owner_delivery = await sendOwnerSummaryBoth(sb, summary);
-    await audit("lead", lead.id, "lead.escalated_to_owner", { owner_delivery, owner_id: property.owner_id ?? null });
+    await audit("lead", lead.id, "lead.escalated_to_owner", { owner_delivery, owner_id: ownerId });
   }
 
   return jsonOk({
@@ -250,6 +269,7 @@ export async function POST(req: NextRequest) {
       classification: classificationGenerationId,
       reply: replyGenerationId,
     },
+    ai_budget: budget,
     reply_delivery: "queued_not_configured",
     owner_delivery,
   }, 201);
