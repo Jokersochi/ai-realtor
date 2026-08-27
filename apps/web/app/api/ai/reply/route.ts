@@ -23,6 +23,8 @@ export async function POST(req: NextRequest) {
 
   let lead = null;
   let property = parsed.data.property;
+  let propertyRecordId: string | null = null;
+  let propertyOwnerId: string | null = auth.mode === "owner" ? auth.user.id : null;
 
   if (parsed.data.lead_id) {
     const { data: leadData, error: leadError } = await sb
@@ -33,6 +35,7 @@ export async function POST(req: NextRequest) {
     if (leadError) return jsonError("database_error", 500, leadError.message, "Failed to load lead.");
     if (!leadData) return jsonError("lead_not_found", 404, undefined, "Lead not found.");
     lead = leadData;
+    propertyRecordId = leadData.property_id ?? null;
   }
 
   if (!property) {
@@ -41,6 +44,8 @@ export async function POST(req: NextRequest) {
     if (error) return jsonError("database_error", 500, error.message, "Failed to load property.");
     if (!data) return jsonError("property_not_found", 404, undefined, "Property not found.");
     property = data;
+    propertyRecordId = data.id ?? propertyId;
+    propertyOwnerId = data.owner_id ?? propertyOwnerId;
   }
 
   const slots = lead ? await suggestViewingSlots(lead.property_id, 3, sb).catch(() => []) : [];
@@ -58,7 +63,7 @@ export async function POST(req: NextRequest) {
     agent = agentData;
   }
 
-  const effectiveOwnerId = property.owner_id ?? (auth.mode === "owner" ? auth.user.id : null);
+  const effectiveOwnerId = propertyOwnerId;
   const model = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
   let budget = await getAiBudgetState(sb, effectiveOwnerId).catch(() => blockedBudgetState());
   let generationId: string | null = null;
@@ -68,7 +73,7 @@ export async function POST(req: NextRequest) {
       generationId = await startAiGeneration(sb, {
         generationType: "reply",
         leadId: lead?.id ?? null,
-        propertyId: lead?.property_id ?? property.id ?? null,
+        propertyId: propertyRecordId,
         ownerId: effectiveOwnerId,
         model,
         promptJson: {
@@ -95,7 +100,7 @@ export async function POST(req: NextRequest) {
     await completeAiGeneration(sb, {
       id: generationId,
       leadId: lead?.id ?? null,
-      propertyId: lead?.property_id ?? property.id ?? null,
+      propertyId: propertyRecordId,
       ownerId: effectiveOwnerId,
       provider: result.provider,
       model: result.model ?? model,
@@ -113,7 +118,7 @@ export async function POST(req: NextRequest) {
       direction: "outbound",
       channel: lead.channel,
       message_text: result.reply,
-      ai_generated: true,
+      ai_generated: result.provider === "openai",
       metadata_json: {
         provider: result.provider,
         model: result.model ?? null,
