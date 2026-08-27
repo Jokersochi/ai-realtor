@@ -1,5 +1,6 @@
 name: One-shot dependency remediation
 
+# Temporary validation workflow for PR #65; delete after the lockfile is committed.
 on:
   push:
     branches:
