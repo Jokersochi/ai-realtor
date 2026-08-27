@@ -2,7 +2,7 @@ import { agentPersonalitySuggestionSchema } from "@ai-realtor/shared";
 import { generateAgentPersonalityWithAdapter } from "@/lib/adapters/agent-personality";
 import { validationError, jsonOk } from "@/lib/http";
 import { requireUserForRequest } from "@/lib/supabase-server";
-import { blockedBudgetState, getAiBudgetState } from "@/lib/services/ai-cost-service";
+import { blockedBudgetState, enforcePricedModel, getAiBudgetState } from "@/lib/services/ai-cost-service";
 import { completeAiGeneration, startAiGeneration } from "@/lib/services/ai-generation-service";
 
 export async function POST(req: Request) {
@@ -13,7 +13,10 @@ export async function POST(req: Request) {
   if (!parsed.success) return validationError(parsed.error);
 
   const model = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
-  let budget = await getAiBudgetState(auth.sb, auth.user.id).catch(() => blockedBudgetState());
+  let budget = enforcePricedModel(
+    await getAiBudgetState(auth.sb, auth.user.id).catch(() => blockedBudgetState()),
+    model,
+  );
   let generationId: string | null = null;
 
   if (!budget.blocked) {
@@ -51,7 +54,10 @@ export async function POST(req: Request) {
       tokenUsageJson: result.token_usage ?? null,
       resultJson: { suggestion: result.suggestion },
     }).catch(() => {});
-    budget = await getAiBudgetState(auth.sb, auth.user.id).catch(() => blockedBudgetState());
+    budget = enforcePricedModel(
+      await getAiBudgetState(auth.sb, auth.user.id).catch(() => blockedBudgetState()),
+      model,
+    );
   }
 
   return jsonOk({ ...result, budget, ai_generation_id: generationId });
