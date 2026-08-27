@@ -1,0 +1,47 @@
+name: One-shot dependency remediation
+
+on:
+  push:
+    branches:
+      - ops/issue-43-pilot-readiness
+    paths:
+      - .github/workflows/dependency-fix.yml
+
+permissions:
+  contents: write
+
+jobs:
+  remediate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ops/issue-43-pilot-readiness
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - name: Upgrade patched Next.js line
+        run: npm install -w @ai-realtor/web next@15.5.24 eslint-config-next@15.5.24
+      - name: Apply non-breaking audit fixes
+        run: npm audit fix
+      - name: Verify production audit
+        run: npm audit --omit=dev --audit-level=high
+      - name: Verify application
+        run: |
+          npm run typecheck
+          npm run lint
+          npm run build
+          npm test
+      - name: Commit lockfile remediation
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json apps/web/package.json
+          if git diff --cached --quiet; then
+            echo "No dependency changes to commit"
+          else
+            git commit -m "security: remediate production dependency vulnerabilities"
+            git push origin HEAD:ops/issue-43-pilot-readiness
+          fi
