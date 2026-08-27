@@ -17,6 +17,12 @@
     "db:migrate": "node packages/db/scripts/migrate.mjs",
     "db:seed": "node packages/db/scripts/seed.mjs"
   },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.23"
+    },
+    "sharp": "0.35.3"
+  },
   "devDependencies": {
     "turbo": "^2.0.0",
     "typescript": "^5.5.0"
