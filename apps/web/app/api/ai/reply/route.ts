@@ -7,6 +7,8 @@ import { getClientIp, jsonError, jsonOk, validationError } from "@/lib/http";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { requireUserOrAutomation } from "@/lib/supabase-server";
 import { suggestViewingSlots } from "@/lib/schedule";
+import { blockedBudgetState, getAiBudgetState } from "@/lib/services/ai-cost-service";
+import { completeAiGeneration, startAiGeneration } from "@/lib/services/ai-generation-service";
 
 export async function POST(req: NextRequest) {
   const rate = await checkRateLimit(`ai-reply:${getClientIp(req)}`, 40, 60_000);
@@ -18,7 +20,6 @@ export async function POST(req: NextRequest) {
   const auth = await requireUserOrAutomation(req);
   if (auth.response) return auth.response;
   const sb: SupabaseClient = auth.sb;
-  const ownerId = auth.mode === "owner" ? auth.user.id : null;
 
   let lead = null;
   let property = parsed.data.property;
@@ -57,13 +58,54 @@ export async function POST(req: NextRequest) {
     agent = agentData;
   }
 
+  const effectiveOwnerId = property.owner_id ?? (auth.mode === "owner" ? auth.user.id : null);
+  const model = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
+  let budget = await getAiBudgetState(sb, effectiveOwnerId).catch(() => blockedBudgetState());
+  let generationId: string | null = null;
+
+  if (!budget.blocked) {
+    try {
+      generationId = await startAiGeneration(sb, {
+        generationType: "reply",
+        leadId: lead?.id ?? null,
+        propertyId: lead?.property_id ?? property.id ?? null,
+        ownerId: effectiveOwnerId,
+        model,
+        promptJson: {
+          message: parsed.data.message,
+          has_phone: parsed.data.has_phone || Boolean(lead?.phone),
+          endpoint: "/api/ai/reply",
+        },
+      });
+    } catch {
+      budget = blockedBudgetState();
+    }
+  }
+
   const result = await generateReplyWithAdapter({
     message: parsed.data.message,
     hasPhone: parsed.data.has_phone || Boolean(lead?.phone),
     property,
     agent,
     slots,
+    forceRules: budget.blocked || !generationId,
   });
+
+  if (generationId) {
+    await completeAiGeneration(sb, {
+      id: generationId,
+      leadId: lead?.id ?? null,
+      propertyId: lead?.property_id ?? property.id ?? null,
+      ownerId: effectiveOwnerId,
+      provider: result.provider,
+      model: result.model ?? model,
+      status: result.provider === "openai" ? "success" : "fallback",
+      fallbackReason: result.fallback_reason ?? null,
+      tokenUsageJson: result.token_usage ?? null,
+      resultJson: { reply: result.reply },
+    }).catch(() => {});
+    budget = await getAiBudgetState(sb, effectiveOwnerId).catch(() => blockedBudgetState());
+  }
 
   if (lead) {
     await sb.from("lead_messages").insert({
@@ -79,6 +121,8 @@ export async function POST(req: NextRequest) {
         not_configured: result.not_configured,
         agent_id: agent?.id ?? null,
         agent_name: agent?.name ?? null,
+        ai_generation_id: generationId,
+        ai_budget: budget,
       },
     });
     await audit("lead", lead.id, "ai.reply_generated", {
@@ -88,12 +132,16 @@ export async function POST(req: NextRequest) {
       not_configured: result.not_configured,
       agent_id: agent?.id ?? null,
       agent_name: agent?.name ?? null,
-      owner_id: ownerId,
+      owner_id: effectiveOwnerId,
+      ai_generation_id: generationId,
+      ai_budget: budget,
     });
   }
 
   return jsonOk({
     ...result,
+    budget,
+    ai_generation_id: generationId,
     agent: agent
       ? { id: agent.id, name: agent.name, specialization: agent.specialization }
       : null,
