@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { usageWithEstimatedCost } from "@/lib/services/ai-cost-service";
 
 type GenerationStatus = "success" | "fallback" | "failed";
 type GenerationType = "classification" | "reply";
@@ -57,7 +58,7 @@ export async function completeAiGeneration(
       model: input.model,
       status: input.status,
       fallback_reason: input.fallbackReason,
-      token_usage_json: input.tokenUsageJson,
+      token_usage_json: usageWithEstimatedCost(input.model, input.tokenUsageJson),
       result_json: input.resultJson,
       completed_at: new Date().toISOString(),
     })
