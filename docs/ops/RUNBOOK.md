@@ -5,7 +5,7 @@ This runbook covers n8n/app operations for Day0-Day2 rollout. It assumes the web
 ## Day0: preflight and staging
 
 1. Deploy staging app with staging Supabase and app secrets.
-2. Verify required secrets exist in the app runtime: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`, `SUPABASE_OWNER_USER_ID`, `APP_ORIGIN`, `OPENAI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_CHAT_ID`, `N8N_BASE_URL`, `N8N_WEBHOOK_SECRET`, `ALLOW_UNAUTH_WEBHOOKS=false`, `RATE_LIMIT_BACKEND=supabase`.
+2. Verify required secrets exist in the app runtime: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`, `SUPABASE_OWNER_USER_ID`, `APP_ORIGIN`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `AI_DAILY_BUDGET_USD`, `AI_MONTHLY_BUDGET_USD`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_CHAT_ID`, `N8N_BASE_URL`, `N8N_WEBHOOK_SECRET`, `ALLOW_UNAUTH_WEBHOOKS=false`, `RATE_LIMIT_BACKEND=supabase`.
 3. Import `n8n/workflows/*.json` into staging n8n.
 4. Configure n8n variables `AI_REALTOR_APP_URL` and `AI_REALTOR_PROPERTY_ID`.
 5. Configure HTTP Header Auth credential `AI Realtor API Secret` with header `x-ai-realtor-secret`.
@@ -84,7 +84,11 @@ Secrets are stored only in the approved deployment/provider secret store. They m
 
 ## Cost guardrail gate
 
-All paid AI calls must be attributable to a provider/model and persisted usage record before pilot GO. The pilot must have numerical daily/monthly budgets, warning at 80%, hard stop at 100%, and a safe rule-based fallback so budget exhaustion does not corrupt lead processing. Owner reporting must expose AI calls/tokens/estimated cost/budget state. Until this implementation and a controlled budget-stop test exist, the cost gate remains OPEN.
+The pilot implementation accounts paid AI calls per owner from persisted `ai_generations` usage. Supported priced models are explicitly allowlisted; an unknown model fails closed to the rule-based fallback until its current price is added. Daily and monthly owner budgets come from `AI_DAILY_BUDGET_USD` and `AI_MONTHLY_BUDGET_USD` (defaults `$1` and `$20`). Budget state warns at 80% and blocks new paid calls at 100%; API/business flows continue on the safe rules fallback.
+
+All current paid paths are covered: inbound classification and reply, direct classify, direct reply, and agent personality generation. Owner daily reporting includes AI call count, token usage, estimated daily/monthly cost and budget state. A generation is persisted as `started` before the provider call; while any owner generation remains incomplete, new paid calls for that owner fail closed so an accounting write failure cannot silently reopen spend.
+
+For this single-owner pilot, separate per-endpoint/model sub-budgets are **not required**: the aggregate owner hard cap is the spend-control boundary, while every generation persists its endpoint and model for attribution. Per-endpoint/model quotas become required before multi-tenant or materially higher-volume rollout. A controlled staging test must still prove the 80% warning and 100% rule-fallback stop before GO.
 
 ## Pilot readiness evidence checklist
 
@@ -95,7 +99,7 @@ A GO decision requires all of the following on the exact candidate revision:
 - controlled SLO alert delivered to the pilot alert sink;
 - successful isolated restore drill with observed RTO and data/smoke validation;
 - named incident commander/operator and working communication path;
-- all paid AI call paths covered by usage/cost accounting, 80% warning and 100% safe stop;
+- controlled staging evidence for the AI 80% warning and 100% safe stop;
 - production schedules remain inactive until the evidence is attached to the pilot-readiness issue.
 
 Any missing item is NO-GO. Closing documentation alone does not activate production schedules.
