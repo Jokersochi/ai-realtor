@@ -4,7 +4,7 @@ import { classifyLeadWithAdapter } from "@/lib/adapters/openai";
 import { getClientIp, jsonError, jsonOk, validationError } from "@/lib/http";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { requireUserOrAutomation } from "@/lib/supabase-server";
-import { blockedBudgetState, getAiBudgetState } from "@/lib/services/ai-cost-service";
+import { blockedBudgetState, enforcePricedModel, getAiBudgetState } from "@/lib/services/ai-cost-service";
 import { completeAiGeneration, startAiGeneration } from "@/lib/services/ai-generation-service";
 
 export async function POST(req: NextRequest) {
@@ -19,7 +19,10 @@ export async function POST(req: NextRequest) {
 
   const ownerId = auth.mode === "owner" ? auth.user.id : null;
   const model = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
-  let budget = await getAiBudgetState(auth.sb, ownerId).catch(() => blockedBudgetState());
+  let budget = enforcePricedModel(
+    await getAiBudgetState(auth.sb, ownerId).catch(() => blockedBudgetState()),
+    model,
+  );
   let generationId: string | null = null;
 
   if (!budget.blocked) {
@@ -62,7 +65,10 @@ export async function POST(req: NextRequest) {
       tokenUsageJson: result.token_usage ?? null,
       resultJson: { classification: result.classification },
     }).catch(() => {});
-    budget = await getAiBudgetState(auth.sb, ownerId).catch(() => blockedBudgetState());
+    budget = enforcePricedModel(
+      await getAiBudgetState(auth.sb, ownerId).catch(() => blockedBudgetState()),
+      model,
+    );
   }
 
   return jsonOk({ ...result, budget });
