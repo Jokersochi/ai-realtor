@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { usageWithEstimatedCost } from "@/lib/services/ai-cost-service";
 
 type GenerationStatus = "success" | "fallback" | "failed";
-type GenerationType = "classification" | "reply";
+type GenerationType = "classification" | "reply" | "personality";
 
 export async function startAiGeneration(
   sb: SupabaseClient,
