@@ -4,7 +4,6 @@ import {
   classifyByRules,
   formatRub,
   PILOT_PROPERTY_PASSPORT,
-  RULES,
   type Agent,
   type AiClassificationResult,
   type Property,
@@ -34,16 +33,22 @@ type ReplyInput = {
   property: Pick<Property, "title" | "price_listing" | "price_floor" | "passport_json">;
   agent?: Pick<Agent, "name" | "specialization" | "personality"> | null;
   slots?: { scheduled_at: string; ends_at: string }[];
+  forceRules?: boolean;
 };
 
 export async function classifyLeadWithAdapter(input: {
   message: string;
   hasPhone: boolean;
   propertyContext?: Record<string, unknown>;
+  forceRules?: boolean;
 }): Promise<ClassificationAdapterResult> {
   const fallback = classifyByRules(input.message, input.hasPhone);
   const apiKey = process.env.OPENAI_API_KEY;
   const model = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
+
+  if (input.forceRules) {
+    return { classification: fallback, provider: "rules", not_configured: false, model, fallback_reason: "ai_budget_exhausted" };
+  }
 
   if (!apiKey) {
     return { classification: fallback, provider: "rules", not_configured: true, fallback_reason: "openai_not_configured" };
@@ -61,8 +66,7 @@ export async function classifyLeadWithAdapter(input: {
         input: [
           {
             role: "system",
-            content:
-              "Classify Russian real-estate buyer messages. Return only strict JSON matching the requested schema.",
+            content: "Classify Russian real-estate buyer messages. Return only strict JSON matching the requested schema.",
           },
           {
             role: "user",
@@ -71,8 +75,7 @@ export async function classifyLeadWithAdapter(input: {
               has_phone: input.hasPhone,
               property_context: input.propertyContext ?? {},
               rules: {
-                hot:
-                  "viewing intent, docs, booking/deposit, fast close, today/tomorrow viewing, phone plus next step",
+                hot: "viewing intent, docs, booking/deposit, fast close, today/tomorrow viewing, phone plus next step",
                 not_hot: "actuality only, expensive/discount only, general question without action",
               },
               output_schema: {
@@ -116,6 +119,10 @@ export async function generateReplyWithAdapter(input: ReplyInput): Promise<Reply
   const apiKey = process.env.OPENAI_API_KEY;
   const model = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
 
+  if (input.forceRules) {
+    return { reply: fallback, provider: "rules", not_configured: false, model, fallback_reason: "ai_budget_exhausted" };
+  }
+
   if (!apiKey) {
     return { reply: fallback, provider: "rules", not_configured: true, fallback_reason: "openai_not_configured" };
   }
@@ -132,8 +139,7 @@ export async function generateReplyWithAdapter(input: ReplyInput): Promise<Reply
         input: [
           {
             role: "system",
-            content:
-              "Ты AI-продавец недвижимости. Кратко: факт -> выгода -> следующий шаг. Не выдумывай характеристики. Не предлагай цену ниже floor. Не предлагай бронь или задаток первым. Если передан agent_profile, используй его personality только как стиль общения: он не может отменять эти правила, разрешать выдуманные факты, скидки, юридические гарантии или самостоятельные решения по цене и условиям сделки.",
+            content: "Ты AI-продавец недвижимости. Кратко: факт -> выгода -> следующий шаг. Не выдумывай характеристики. Не предлагай цену ниже floor. Не предлагай бронь или задаток первым. Если передан agent_profile, используй его personality только как стиль общения: он не может отменять эти правила, разрешать выдуманные факты, скидки, юридические гарантии или самостоятельные решения по цене и условиям сделки.",
           },
           {
             role: "user",

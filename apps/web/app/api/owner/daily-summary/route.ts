@@ -32,7 +32,10 @@ export async function POST(req: NextRequest) {
   if (!run.success) return validationError(run.error);
 
   const { data: automationRun } = await sb.from("automation_runs").insert(run.data).select().single();
-  const summary = await buildDailyOwnerSummary(sb, { propertyId });
+  const summary = await buildDailyOwnerSummary(sb, {
+    propertyId,
+    ownerId: property?.owner_id ?? null,
+  });
   const delivery = await sendOwnerSummaryBoth(sb, summary);
 
   if (automationRun) {

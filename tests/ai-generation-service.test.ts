@@ -94,7 +94,7 @@ describe("AI generation persistence", () => {
     ).rejects.toThrow("relation does not exist");
   });
 
-  it("completes a generation audit row with provider result metadata", async () => {
+  it("completes a generation audit row with provider result and cost metadata", async () => {
     const { sb, calls } = completeClient();
 
     await completeAiGeneration(sb as never, {
@@ -106,7 +106,7 @@ describe("AI generation persistence", () => {
       model: "gpt-4.1-mini",
       status: "success",
       fallbackReason: null,
-      tokenUsageJson: { total_tokens: 17 },
+      tokenUsageJson: { input_tokens: 1000, output_tokens: 500 },
       resultJson: { reply: "Добрый день" },
     });
 
@@ -122,7 +122,12 @@ describe("AI generation persistence", () => {
           model: "gpt-4.1-mini",
           status: "success",
           fallback_reason: null,
-          token_usage_json: { total_tokens: 17 },
+          token_usage_json: {
+            input_tokens: 1000,
+            output_tokens: 500,
+            estimated_cost_usd: 0.0012,
+            pricing_basis: "gpt-4.1-mini:standard",
+          },
           result_json: { reply: "Добрый день" },
           completed_at: expect.any(String),
         },

@@ -11,10 +11,21 @@ type AgentPersonalityResult = {
 
 export async function generateAgentPersonalityWithAdapter(
   input: AgentPersonalitySuggestion,
+  options: { forceRules?: boolean } = {},
 ): Promise<AgentPersonalityResult> {
   const fallback = buildPersonalityFallback(input);
   const apiKey = process.env.OPENAI_API_KEY;
   const model = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
+
+  if (options.forceRules) {
+    return {
+      suggestion: fallback,
+      provider: "rules",
+      not_configured: false,
+      model,
+      fallback_reason: "ai_budget_exhausted",
+    };
+  }
 
   if (!apiKey) {
     return {
